@@ -175,7 +175,7 @@ export default function PatientsPage() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-md border border-border-subtle bg-surface">
+      <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface">
         {isLoading ? (
           <TableSkeleton rows={6} />
         ) : isError ? (

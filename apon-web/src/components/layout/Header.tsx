@@ -2,10 +2,25 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useState } from 'react';
-import { Bell, Building2, ChevronRight, LogOut, Menu } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import {
+  Bell,
+  Building2,
+  ChevronRight,
+  LogOut,
+  Menu,
+  Search,
+} from 'lucide-react';
 import { useBranchFilter } from '@/components/providers/BranchProvider';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { NAVIGATION_ITEMS, SECTION_LABELS } from '@/config/navigation';
 import { apiClient } from '@/lib/api-client';
 import type { UserProfile } from '@/types/auth';
@@ -33,10 +48,46 @@ export function Header({
   isLoggingOut,
 }: HeaderProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const queryClient = useQueryClient();
   const { branches, selectedBranchId, setSelectedBranchId, activeBranch } =
     useBranchFilter();
+
+  const canQuickSearch = user.role !== 'PATIENT';
+
+  useEffect(() => {
+    if (!canQuickSearch) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [canQuickSearch]);
+
+  const { data: quickPatients } = useQuery({
+    queryKey: ['quick-search-patients', searchQuery],
+    enabled: searchOpen && canQuickSearch && searchQuery.trim().length >= 2,
+    queryFn: async () => {
+      const res = await apiClient.get<{
+        success: boolean;
+        data: {
+          items: Array<{
+            id: string;
+            mrn: string;
+            fullName: string;
+            phone: string;
+          }>;
+        };
+      }>('/patients', { params: { search: searchQuery.trim(), limit: 8 } });
+      return res.data.data.items;
+    },
+  });
 
   const currentNav = NAVIGATION_ITEMS.find(
     (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
@@ -75,7 +126,7 @@ export function Header({
           <Menu className="h-4.5 w-4.5" />
         </button>
 
-        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[13px]">
           <Link
             href="/dashboard"
             className="hidden font-medium text-ink-secondary hover:text-ink sm:inline"
@@ -95,8 +146,21 @@ export function Header({
         </nav>
       </div>
 
-      <div className="flex items-center gap-2">
-        <div className="flex items-center gap-1.5 rounded-md border border-border-subtle bg-canvas px-2.5 py-1 text-xs">
+      <div className="flex items-center gap-2.5">
+        {canQuickSearch && (
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            className="hidden items-center gap-2 rounded-xl border border-border-subtle bg-canvas px-3 py-1.5 text-xs text-ink-secondary transition-colors hover:bg-muted hover:text-ink sm:flex"
+          >
+            <Search className="h-3.5 w-3.5" />
+            <span>Search patients...</span>
+            <kbd className="rounded border border-border-subtle bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-secondary">
+              ⌘K
+            </kbd>
+          </button>
+        )}
+        <div className="flex items-center gap-1.5 rounded-xl border border-border-subtle bg-canvas px-3 py-1.5 text-xs">
           <Building2 className="h-3.5 w-3.5 shrink-0 text-forest" />
           {showBranchSelector ? (
             <select
@@ -125,17 +189,17 @@ export function Header({
           <button
             type="button"
             onClick={() => setNotifOpen((v) => !v)}
-            className="relative rounded-md border border-border-subtle bg-surface p-1.5 text-ink-secondary hover:bg-muted hover:text-ink"
+            className="relative rounded-xl border border-border-subtle bg-surface p-2 text-ink-secondary hover:bg-muted hover:text-ink"
             aria-label="Notifications"
           >
             <Bell className="h-4 w-4" />
             {(notifData?.unreadCount ?? 0) > 0 && (
-              <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-forest" />
+              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-forest" />
             )}
           </button>
 
           {notifOpen && (
-            <div className="absolute right-0 top-10 z-50 w-80 rounded-md border border-border-subtle bg-surface p-3 shadow-sm">
+            <div className="absolute right-0 top-11 z-50 w-80 rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-sm">
               <div className="mb-2 flex items-center justify-between border-b border-border-subtle pb-2">
                 <span className="text-xs font-semibold text-ink">
                   Notifications ({notifData?.unreadCount ?? 0} unread)
@@ -143,7 +207,7 @@ export function Header({
                 <button
                   type="button"
                   onClick={() => void markAllMutation.mutateAsync()}
-                  className="text-[11px] font-medium text-forest hover:underline"
+                  className="text-xs font-medium text-forest hover:underline"
                 >
                   Mark all read
                 </button>
@@ -157,12 +221,12 @@ export function Header({
                   {notifData.items.slice(0, 8).map((n) => (
                     <li
                       key={n.id}
-                      className={`rounded-sm border border-border-subtle p-2 text-xs ${
+                      className={`rounded-xl border border-border-subtle p-2.5 text-xs ${
                         n.isRead ? 'bg-surface' : 'bg-sage/40'
                       }`}
                     >
                       <p className="font-medium text-ink">{n.title}</p>
-                      <p className="mt-0.5 text-[11px] text-ink-secondary">
+                      <p className="mt-0.5 text-xs text-ink-secondary">
                         {n.message}
                       </p>
                     </li>
@@ -184,6 +248,55 @@ export function Header({
           <LogOut className="h-4 w-4" />
         </button>
       </div>
+
+      <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Quick Patient Search</DialogTitle>
+            <DialogDescription>
+              Search by patient name, MRN, or phone number across branches.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Input
+              autoFocus
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Type at least 2 characters (e.g. Nadia or APON-2026)..."
+            />
+            {searchQuery.trim().length >= 2 && (
+              <div className="max-h-64 divide-y divide-border-subtle overflow-y-auto rounded-xl border border-border-subtle">
+                {!quickPatients || quickPatients.length === 0 ? (
+                  <p className="p-4 text-center text-sm text-ink-secondary">
+                    No matching patients found.
+                  </p>
+                ) : (
+                  quickPatients.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setSearchOpen(false);
+                        setSearchQuery('');
+                        router.push(`/patients/${p.id}`);
+                      }}
+                      className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-sm transition-colors hover:bg-sage/40"
+                    >
+                      <div>
+                        <p className="font-medium text-ink">{p.fullName}</p>
+                        <p className="font-mono text-xs text-ink-secondary">
+                          {p.mrn} · {p.phone}
+                        </p>
+                      </div>
+                      <ChevronRight className="h-4 w-4 text-ink-secondary" />
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </header>
   );
 }

@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/table';
 import { useToast } from '@/components/ui/toast';
 import { apiClient } from '@/lib/api-client';
+import { formatStatusLabel } from '@/lib/format';
 
 interface InvoiceRecord {
   id: string;
@@ -297,7 +298,7 @@ export default function BillingPage() {
         </Select>
       </div>
 
-      <div className="overflow-hidden rounded-md border border-border-subtle bg-surface">
+      <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface">
         {isLoading ? (
           <TableSkeleton rows={5} />
         ) : !invoices || invoices.length === 0 ? (
@@ -339,7 +340,7 @@ export default function BillingPage() {
                       <p className="font-medium text-ink">
                         {inv.patient.fullName}
                       </p>
-                      <p className="font-mono text-[11px] text-ink-secondary">
+                      <p className="font-mono text-xs text-ink-secondary">
                         {inv.patient.mrn} · {inv.branch.code}
                       </p>
                     </TableCell>
@@ -368,7 +369,7 @@ export default function BillingPage() {
                                 : 'neutral'
                         }
                       >
-                        {inv.status}
+                        {formatStatusLabel(inv.status)}
                       </Badge>
                     </TableCell>
                     {(canCollect || canRefund) && (

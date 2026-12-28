@@ -30,6 +30,7 @@ import {
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useBranchFilter } from '@/components/providers/BranchProvider';
 import { Badge } from '@/components/ui/badge';
+import { ChartTooltip } from '@/components/ui/chart-tooltip';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
@@ -37,6 +38,7 @@ import { Tabs } from '@/components/ui/tabs';
 import { useHealthCheck } from '@/hooks/useHealthCheck';
 import { apiClient } from '@/lib/api-client';
 import { formatTimeDhaka } from '@/lib/date';
+import { formatBdt, formatStatusLabel } from '@/lib/format';
 
 interface AnalyticsOverview {
   period: { range: string; fromDate: string; toDate: string; timezone: string };
@@ -106,14 +108,6 @@ interface InvoiceSummary {
 
 const DONUT_COLORS = ['#1E4D40', '#58A893', '#8EDCC8', '#B8E8DC', '#74857F'];
 const WEEKDAY_HEADERS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-function formatBdt(value: string | number | undefined): string {
-  const num = Number(value ?? 0);
-  return `BDT ${num.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
 
 function getDhakaTodayParts() {
   const now = new Date();
@@ -199,9 +193,9 @@ export default function DashboardOverviewPage() {
     queryFn: async () => {
       const res = await apiClient.get<{
         success: boolean;
-        data: { items: DiagnosticOrderSummary[] };
+        data: { orders: DiagnosticOrderSummary[] };
       }>('/diagnostics/orders', { params: { limit: 50, ...branchParam } });
-      return res.data.data.items;
+      return res.data.data.orders;
     },
   });
 
@@ -280,7 +274,7 @@ export default function DashboardOverviewPage() {
       counts.set(order.status, (counts.get(order.status) ?? 0) + 1);
     }
     return Array.from(counts.entries()).map(([status, count]) => ({
-      name: status.replaceAll('_', ' '),
+      name: formatStatusLabel(status),
       value: count,
     }));
   }, [diagnosticOrders]);
@@ -497,7 +491,7 @@ export default function DashboardOverviewPage() {
                       tickLine={false}
                       width={28}
                     />
-                    <Tooltip />
+                    <Tooltip content={<ChartTooltip />} />
                     <Bar
                       dataKey="appointments"
                       name="Appointments"
@@ -554,7 +548,7 @@ export default function DashboardOverviewPage() {
                       axisLine={false}
                       tickLine={false}
                     />
-                    <Tooltip />
+                    <Tooltip content={<ChartTooltip currency />} />
                     <Area
                       type="monotone"
                       dataKey="collected"
@@ -569,8 +563,8 @@ export default function DashboardOverviewPage() {
             </section>
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-12">
-            <section className="rounded-2xl border border-border-subtle bg-surface p-5 lg:col-span-4">
+          <div className="grid items-stretch gap-5 lg:grid-cols-12">
+            <section className="flex h-full flex-col rounded-2xl border border-border-subtle bg-surface p-5 lg:col-span-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-semibold text-ink">
                   Diagnostic Pipeline
@@ -608,7 +602,7 @@ export default function DashboardOverviewPage() {
                             />
                           ))}
                         </Pie>
-                        <Tooltip />
+                        <Tooltip content={<ChartTooltip />} />
                       </PieChart>
                     </ResponsiveContainer>
                     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
@@ -644,7 +638,7 @@ export default function DashboardOverviewPage() {
               )}
             </section>
 
-            <section className="rounded-2xl border border-border-subtle bg-surface p-5 lg:col-span-4">
+            <section className="flex h-full flex-col rounded-2xl border border-border-subtle bg-surface p-5 lg:col-span-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-semibold text-ink">
                   Doctors&apos; Schedule
@@ -704,7 +698,7 @@ export default function DashboardOverviewPage() {
               </ul>
             </section>
 
-            <section className="rounded-2xl border border-border-subtle bg-surface p-5 lg:col-span-4">
+            <section className="flex h-full flex-col rounded-2xl border border-border-subtle bg-surface p-5 lg:col-span-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-semibold text-ink">
                   Recent Appointments
@@ -878,7 +872,7 @@ export default function DashboardOverviewPage() {
                             : 'neutral'
                       }
                     >
-                      {q.status}
+                      {formatStatusLabel(q.status)}
                     </Badge>
                   </div>
                 ))

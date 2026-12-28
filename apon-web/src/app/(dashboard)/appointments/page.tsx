@@ -43,6 +43,7 @@ import { Tabs } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/toast';
 import { apiClient } from '@/lib/api-client';
 import { formatDateTimeDhaka, formatTimeDhaka } from '@/lib/date';
+import { formatStatusLabel } from '@/lib/format';
 
 interface AppointmentRecord {
   id: string;
@@ -411,7 +412,7 @@ export default function AppointmentsPage() {
                       >
                         {apt.patient.fullName}
                       </Link>
-                      <p className="font-mono text-[11px] text-ink-secondary">
+                      <p className="font-mono text-xs text-ink-secondary">
                         {apt.patient.mrn}
                       </p>
                     </TableCell>
@@ -440,8 +441,8 @@ export default function AppointmentsPage() {
                         }
                       >
                         {apt.requiresAttention
-                          ? `${apt.status} · Attention`
-                          : apt.status}
+                          ? `${formatStatusLabel(apt.status)} · Attention`
+                          : formatStatusLabel(apt.status)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">

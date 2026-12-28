@@ -37,6 +37,7 @@ import {
 import { Tabs } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/toast';
 import { apiClient } from '@/lib/api-client';
+import { formatStatusLabel } from '@/lib/format';
 import { getSocketClient } from '@/lib/socket';
 
 interface QueueEntryItem {
@@ -216,7 +217,7 @@ export default function QueuePage() {
         }
       />
 
-      <div className="grid overflow-hidden rounded-lg border border-border-subtle bg-surface md:grid-cols-12">
+      <div className="grid overflow-hidden rounded-2xl border border-border-subtle bg-surface md:grid-cols-12">
         <section className="flex flex-col justify-between bg-forest p-5 text-white md:col-span-5">
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-white/75">
             <span>Now Serving</span>
@@ -289,7 +290,7 @@ export default function QueuePage() {
         </section>
       </div>
 
-      <div className="overflow-hidden rounded-md border border-border-subtle bg-surface">
+      <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface">
         {isLoading ? (
           <TableSkeleton rows={5} />
         ) : !data || data.items.length === 0 ? (
@@ -346,7 +347,7 @@ export default function QueuePage() {
                               : 'neutral'
                       }
                     >
-                      {entry.status}
+                      {formatStatusLabel(entry.status)}
                     </Badge>
                   </TableCell>
                   {displayMode === 'workspace' && user?.role !== 'PATIENT' && (

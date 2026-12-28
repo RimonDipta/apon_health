@@ -15,6 +15,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import {
+  extractApiErrorMessage,
+  FormErrorBanner,
+} from '@/components/ui/form-error';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
@@ -31,6 +35,7 @@ import {
 import { Tabs } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/toast';
 import { apiClient } from '@/lib/api-client';
+import { formatStatusLabel } from '@/lib/format';
 
 interface DiagnosticTestItem {
   id: string;
@@ -74,6 +79,7 @@ export default function DiagnosticsPage() {
   const [orderOpen, setOrderOpen] = useState(false);
   const [orderPatientId, setOrderPatientId] = useState('');
   const [selectedTestIds, setSelectedTestIds] = useState<string[]>([]);
+  const [orderError, setOrderError] = useState<string | null>(null);
 
   const branchParam = selectedBranchId ? { branchId: selectedBranchId } : {};
 
@@ -124,10 +130,14 @@ export default function DiagnosticsPage() {
         testIds: selectedTestIds,
       }),
     onSuccess: () => {
+      setOrderError(null);
       setOrderOpen(false);
       setSelectedTestIds([]);
       toast({ variant: 'success', title: 'Diagnostic order created' });
       void queryClient.invalidateQueries({ queryKey: ['diagnostic-orders'] });
+    },
+    onError: (err) => {
+      setOrderError(extractApiErrorMessage(err, 'Failed to create diagnostic order'));
     },
   });
 
@@ -137,6 +147,12 @@ export default function DiagnosticsPage() {
     onSuccess: () => {
       toast({ variant: 'success', title: 'Sample collected' });
       void queryClient.invalidateQueries({ queryKey: ['diagnostic-orders'] });
+    },
+    onError: (err) => {
+      toast({
+        variant: 'error',
+        title: extractApiErrorMessage(err, 'Sample collection failed'),
+      });
     },
   });
 
@@ -151,6 +167,12 @@ export default function DiagnosticsPage() {
       toast({ variant: 'success', title: 'Result submitted for review' });
       void queryClient.invalidateQueries({ queryKey: ['diagnostic-orders'] });
     },
+    onError: (err) => {
+      toast({
+        variant: 'error',
+        title: extractApiErrorMessage(err, 'Failed to submit result'),
+      });
+    },
   });
 
   const approveMutation = useMutation({
@@ -159,6 +181,12 @@ export default function DiagnosticsPage() {
     onSuccess: () => {
       toast({ variant: 'success', title: 'Report approved' });
       void queryClient.invalidateQueries({ queryKey: ['diagnostic-orders'] });
+    },
+    onError: (err) => {
+      toast({
+        variant: 'error',
+        title: extractApiErrorMessage(err, 'Approval failed'),
+      });
     },
   });
 
@@ -230,7 +258,7 @@ export default function DiagnosticsPage() {
             </Select>
           </div>
 
-          <div className="overflow-hidden rounded-md border border-border-subtle bg-surface">
+          <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface">
             {ordersLoading ? (
               <TableSkeleton rows={5} />
             ) : !orders || orders.length === 0 ? (
@@ -289,7 +317,7 @@ export default function DiagnosticsPage() {
                                   : 'warning'
                             }
                           >
-                            {item.sampleStatus}
+                            {formatStatusLabel(item.sampleStatus)}
                           </Badge>
                         </TableCell>
                         <TableCell>
@@ -304,7 +332,7 @@ export default function DiagnosticsPage() {
                                   : 'neutral'
                             }
                           >
-                            {order.status}
+                            {formatStatusLabel(order.status)}
                           </Badge>
                         </TableCell>
                         <TableCell className="text-right">
@@ -427,6 +455,7 @@ export default function DiagnosticsPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
+            <FormErrorBanner message={orderError} />
             <div className="space-y-1">
               <Label htmlFor="diag-patient">Patient</Label>
               <Select
@@ -505,6 +534,7 @@ export default function DiagnosticsPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
+            <FormErrorBanner message={orderError} />
             <div className="space-y-1">
               <Label htmlFor="res-summary">Result Summary</Label>
               <Input
