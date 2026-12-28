@@ -52,7 +52,7 @@ export function Sidebar({ user, isOpen, onClose, onLogout }: SidebarProps) {
 
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 flex w-58 shrink-0 flex-col border-r border-border-subtle bg-surface transition-transform duration-150 print:hidden lg:static lg:translate-x-0',
+          'fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r border-border-subtle bg-surface transition-transform duration-150 print:hidden lg:static lg:translate-x-0',
           isOpen ? 'translate-x-0' : '-translate-x-full',
         )}
         aria-label="Primary navigation"
@@ -75,10 +75,10 @@ export function Sidebar({ user, isOpen, onClose, onLogout }: SidebarProps) {
               </svg>
             </span>
             <div className="leading-none">
-              <span className="block text-[14px] font-semibold tracking-tight text-ink">
+              <span className="block text-[15px] font-semibold tracking-tight text-ink">
                 APON Health
               </span>
-              <span className="mt-0.5 block text-[10px] font-medium text-ink-secondary">
+              <span className="mt-0.5 block text-xs font-medium text-ink-secondary">
                 Clinical Workspace
               </span>
             </div>
@@ -102,7 +102,7 @@ export function Sidebar({ user, isOpen, onClose, onLogout }: SidebarProps) {
 
             return (
               <div key={section}>
-                <p className="mb-1 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-ink-secondary/75">
+                <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-ink-secondary/80">
                   {SECTION_LABELS[section]}
                 </p>
                 <ul className="space-y-0.5">
@@ -118,16 +118,16 @@ export function Sidebar({ user, isOpen, onClose, onLogout }: SidebarProps) {
                           href={item.href}
                           onClick={onClose}
                           className={cn(
-                            'flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors',
+                            'flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors',
                             isActive
-                              ? 'bg-forest text-white'
+                              ? 'bg-sage text-forest'
                               : 'text-ink-secondary hover:bg-muted/70 hover:text-ink',
                           )}
                         >
                           <Icon
                             className={cn(
                               'h-4 w-4 shrink-0',
-                              isActive ? 'text-white' : 'text-ink-secondary',
+                              isActive ? 'text-forest' : 'text-ink-secondary',
                             )}
                           />
                           <span>{item.label}</span>
@@ -148,10 +148,10 @@ export function Sidebar({ user, isOpen, onClose, onLogout }: SidebarProps) {
                 {initials}
               </div>
               <div className="min-w-0">
-                <p className="truncate text-xs font-medium text-ink">
+                <p className="truncate text-sm font-medium text-ink">
                   {user.fullName}
                 </p>
-                <p className="truncate text-[10px] text-ink-secondary">
+                <p className="truncate text-xs text-ink-secondary">
                   {ROLE_LABELS[user.role]}
                 </p>
               </div>
