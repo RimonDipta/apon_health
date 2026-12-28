@@ -2,11 +2,21 @@
 
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useState } from 'react';
-import { CalendarClock, ListOrdered, RefreshCw } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  Banknote,
+  CalendarCheck,
+  CalendarClock,
+  ListOrdered,
+  RefreshCw,
+  Users,
+} from 'lucide-react';
 import {
   Bar,
   BarChart,
+  Cell,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -69,6 +79,28 @@ interface QueueSummary {
   patient: { fullName: string };
 }
 
+interface DiagnosticOrderSummary {
+  id: string;
+  orderNo: string;
+  status: string;
+}
+
+interface DoctorSummary {
+  id: string;
+  specialization: string;
+  isActive: boolean;
+  user: { fullName: string };
+  branchSchedules: Array<{
+    dayOfWeek: number;
+    startTime: string;
+    endTime: string;
+    branch: { code: string };
+  }>;
+}
+
+const DONUT_COLORS = ['#245C48', '#4A7C66', '#86B09C', '#B8D0C3', '#747D76'];
+const WEEKDAY_HEADERS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
 function formatBdt(value: string | number | undefined): string {
   const num = Number(value ?? 0);
   return `BDT ${num.toLocaleString('en-US', {
@@ -77,12 +109,37 @@ function formatBdt(value: string | number | undefined): string {
   })}`;
 }
 
+function getDhakaTodayParts() {
+  const now = new Date();
+  const dhakaStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+  const [y, m, d] = dhakaStr.split('-').map(Number);
+  const firstDay = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const todayDayOfWeek = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const monthLabel = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(
+    'en-US',
+    { month: 'long', year: 'numeric', timeZone: 'UTC' },
+  );
+  return {
+    year: y,
+    month: m,
+    day: d,
+    firstDay,
+    daysInMonth,
+    todayDayOfWeek,
+    monthLabel,
+  };
+}
+
 export default function DashboardOverviewPage() {
   const { user } = useAuth();
   const { selectedBranchId } = useBranchFilter();
   const [range, setRange] = useState<'today' | '7d' | '30d'>('today');
-  const { data: health, isFetching: healthChecking, refetch: refetchHealth } =
-    useHealthCheck();
+  const {
+    data: health,
+    isFetching: healthChecking,
+    refetch: refetchHealth,
+  } = useHealthCheck();
 
   const canViewAnalytics =
     user?.role === 'SUPER_ADMIN' ||
@@ -125,24 +182,84 @@ export default function DashboardOverviewPage() {
     },
   });
 
+  const { data: diagnosticOrders } = useQuery({
+    queryKey: ['dashboard-diagnostics', selectedBranchId],
+    queryFn: async () => {
+      const res = await apiClient.get<{
+        success: boolean;
+        data: { items: DiagnosticOrderSummary[] };
+      }>('/diagnostics/orders', { params: { limit: 25, ...branchParam } });
+      return res.data.data.items;
+    },
+  });
+
+  const { data: doctors } = useQuery({
+    queryKey: ['dashboard-doctors', selectedBranchId],
+    queryFn: async () => {
+      const res = await apiClient.get<{
+        success: boolean;
+        data: { doctors: DoctorSummary[] };
+      }>('/doctors', { params: branchParam });
+      return res.data.data.doctors;
+    },
+  });
+
   const breakdownChartData = analytics
     ? Object.entries(analytics.appointmentBreakdown).map(([status, count]) => ({
-        status: status.replace('_', ' '),
+        status: status.replaceAll('_', ' '),
         count,
       }))
     : [];
 
+  const diagnosticDonutData = useMemo(() => {
+    if (!diagnosticOrders || diagnosticOrders.length === 0) return [];
+    const counts = new Map<string, number>();
+    for (const order of diagnosticOrders) {
+      counts.set(order.status, (counts.get(order.status) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).map(([status, count]) => ({
+      name: status.replaceAll('_', ' '),
+      value: count,
+    }));
+  }, [diagnosticOrders]);
+
+  const calendar = useMemo(() => getDhakaTodayParts(), []);
+  const appointmentDaysInMonth = useMemo(() => {
+    const days = new Set<number>();
+    if (!appointments) return days;
+    for (const apt of appointments) {
+      const dateStr = new Date(apt.startsAt).toLocaleDateString('en-CA', {
+        timeZone: 'Asia/Dhaka',
+      });
+      const [y, m, d] = dateStr.split('-').map(Number);
+      if (y === calendar.year && m === calendar.month) {
+        days.add(d);
+      }
+    }
+    return days;
+  }, [appointments, calendar.month, calendar.year]);
+
   const waitingCount = analytics?.summary.waitingPatients ?? 0;
   const pendingReportsCount = analytics?.summary.pendingReports ?? 0;
+  const activeDoctorsCount =
+    doctors?.filter((doc) => doc.isActive).length ?? 0;
+  const onDutyTodayCount =
+    doctors?.filter(
+      (doc) =>
+        doc.isActive &&
+        doc.branchSchedules.some(
+          (s) => s.dayOfWeek === calendar.todayDayOfWeek,
+        ),
+    ).length ?? 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="Operations Overview"
-        description="Real-time clinical throughput, patient queue, and branch collections."
+        title="Dashboard"
+        description={`Clinical operations overview for ${user?.fullName ?? 'staff'}.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-2 rounded-md border border-border-subtle bg-surface px-2.5 py-1 text-xs">
+            <div className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-xs">
               <Badge
                 dot
                 variant={
@@ -183,208 +300,342 @@ export default function DashboardOverviewPage() {
         }
       />
 
-      {canViewAnalytics && (
-        <section className="grid divide-y divide-border-subtle overflow-hidden rounded-md border border-border-subtle bg-surface lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-          <div className="flex flex-col justify-between p-5 lg:col-span-8">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <p className="text-xs font-medium text-ink-secondary">
-                  Collected Revenue ({range === 'today' ? 'Today' : range})
-                </p>
-                {analyticsLoading ? (
-                  <Skeleton className="mt-2 h-8 w-40" />
-                ) : (
-                  <p className="mt-1 text-[28px] font-semibold tracking-tight tabular-nums text-ink">
-                    {formatBdt(analytics?.summary.collectedPaymentsBdt)}
+      <div className="grid items-start gap-5 xl:grid-cols-12">
+        <div className="space-y-5 xl:col-span-8">
+          {canViewAnalytics && (
+            <section className="grid gap-4 sm:grid-cols-3">
+              <div className="flex flex-col justify-between rounded-xl border border-border-subtle bg-surface p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-ink-secondary">
+                      Total Patients
+                    </p>
+                    {analyticsLoading ? (
+                      <Skeleton className="mt-2 h-7 w-16" />
+                    ) : (
+                      <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums text-ink">
+                        {analytics?.summary.totalPatients ?? 0}
+                      </p>
+                    )}
+                  </div>
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-forest text-white">
+                    <Users className="h-4 w-4" />
+                  </span>
+                </div>
+                <div className="mt-3 flex items-center justify-between rounded-lg bg-sage/65 px-2.5 py-1.5 text-[11px] font-medium text-forest">
+                  <span>{pendingReportsCount} pending lab {pendingReportsCount === 1 ? 'report' : 'reports'}</span>
+                  <Link href="/patients" className="hover:underline">
+                    View
+                  </Link>
+                </div>
+              </div>
+
+              <div className="flex flex-col justify-between rounded-xl border border-border-subtle bg-surface p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-ink-secondary">
+                      Appointments ({range === 'today' ? 'Today' : range})
+                    </p>
+                    {analyticsLoading ? (
+                      <Skeleton className="mt-2 h-7 w-16" />
+                    ) : (
+                      <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums text-ink">
+                        {analytics?.summary.appointmentsInPeriod ?? 0}
+                      </p>
+                    )}
+                  </div>
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-forest text-white">
+                    <CalendarCheck className="h-4 w-4" />
+                  </span>
+                </div>
+                <div className="mt-3 flex items-center justify-between rounded-lg bg-sage/65 px-2.5 py-1.5 text-[11px] font-medium text-forest">
+                  <span className="tabular-nums">
+                    {analytics?.rates.completionRatePct ?? 0}% completed ·{' '}
+                    {waitingCount} waiting
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-col justify-between rounded-xl border border-border-subtle bg-surface p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-ink-secondary">
+                      Collected Revenue
+                    </p>
+                    {analyticsLoading ? (
+                      <Skeleton className="mt-2 h-7 w-28" />
+                    ) : (
+                      <p className="mt-1.5 text-xl font-semibold tracking-tight tabular-nums text-ink">
+                        {formatBdt(analytics?.summary.collectedPaymentsBdt)}
+                      </p>
+                    )}
+                  </div>
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-forest text-white">
+                    <Banknote className="h-4 w-4" />
+                  </span>
+                </div>
+                <div className="mt-3 flex items-center justify-between rounded-lg bg-sage/65 px-2.5 py-1.5 text-[11px] font-medium text-forest">
+                  <span className="tabular-nums">
+                    Due: {formatBdt(analytics?.summary.outstandingBalancesBdt)}
+                  </span>
+                  <Link href="/billing" className="hover:underline">
+                    Ledger
+                  </Link>
+                </div>
+              </div>
+            </section>
+          )}
+
+          <div className="grid gap-4 lg:grid-cols-12">
+            <section className="rounded-xl border border-border-subtle bg-surface p-5 lg:col-span-7">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-[15px] font-semibold text-ink">
+                    Appointment Activity
+                  </h2>
+                  <p className="text-xs text-ink-secondary">
+                    Status distribution for{' '}
+                    {range === 'today' ? 'today' : `the last ${range}`}
                   </p>
+                </div>
+                <Link
+                  href="/appointments"
+                  className="text-xs font-medium text-forest hover:underline"
+                >
+                  Schedule
+                </Link>
+              </div>
+              <div className="mt-4">
+                {breakdownChartData.length === 0 ? (
+                  <div className="flex h-40 items-center justify-center rounded-lg bg-canvas px-4 text-center text-xs text-ink-secondary">
+                    No appointment activity recorded in the selected period.
+                  </div>
+                ) : (
+                  <div className="h-40 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={breakdownChartData}>
+                        <XAxis
+                          dataKey="status"
+                          tick={{ fontSize: 11, fill: '#747D76' }}
+                          axisLine={false}
+                          tickLine={false}
+                        />
+                        <Tooltip />
+                        <Bar
+                          dataKey="count"
+                          fill="#245C48"
+                          radius={[6, 6, 0, 0]}
+                          maxBarSize={42}
+                        />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
                 )}
               </div>
-              <div className="flex items-center gap-6 text-xs">
-                <div>
-                  <p className="text-ink-secondary">Appointments</p>
-                  <p className="mt-0.5 text-base font-semibold tabular-nums text-ink">
-                    {analytics?.summary.appointmentsInPeriod ?? 0}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-ink-secondary">Completion</p>
-                  <p className="mt-0.5 text-base font-semibold tabular-nums text-forest">
-                    {analytics?.rates.completionRatePct ?? 0}%
-                  </p>
-                </div>
-                <div>
-                  <p className="text-ink-secondary">Patients</p>
-                  <p className="mt-0.5 text-base font-semibold tabular-nums text-ink">
-                    {analytics?.summary.totalPatients ?? 0}
-                  </p>
-                </div>
-              </div>
-            </div>
+            </section>
 
-            <div className="mt-5">
-              {breakdownChartData.length === 0 ? (
-                <p className="rounded-sm bg-canvas px-3 py-2.5 text-xs text-ink-secondary">
-                  No appointment activity recorded in the selected period.
-                </p>
-              ) : breakdownChartData.length === 1 ? (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-ink-secondary">
-                      Appointment Status Breakdown
-                    </span>
-                    <span className="tabular-nums text-ink">
-                      {breakdownChartData[0]?.count} {breakdownChartData[0]?.status}
-                    </span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                    <div className="h-full w-full rounded-full bg-forest" />
-                  </div>
+            <section className="rounded-xl border border-border-subtle bg-surface p-5 lg:col-span-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-[15px] font-semibold text-ink">
+                  Diagnostic Pipeline
+                </h2>
+                <Link
+                  href="/diagnostics"
+                  className="text-xs font-medium text-forest hover:underline"
+                >
+                  Open lab
+                </Link>
+              </div>
+              {diagnosticDonutData.length === 0 ? (
+                <div className="mt-4 flex h-40 items-center justify-center rounded-lg bg-canvas text-xs text-ink-secondary">
+                  No diagnostic orders yet.
                 </div>
               ) : (
-                <div className="h-28 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={breakdownChartData}>
-                      <XAxis
-                        dataKey="status"
-                        tick={{ fontSize: 10, fill: '#747D76' }}
-                        axisLine={false}
-                        tickLine={false}
-                      />
-                      <Tooltip />
-                      <Bar
-                        dataKey="count"
-                        fill="#245C48"
-                        radius={[3, 3, 0, 0]}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
+                <div className="mt-3 flex flex-col items-center gap-3">
+                  <div className="relative h-32 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={diagnosticDonutData}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={38}
+                          outerRadius={56}
+                          paddingAngle={2}
+                        >
+                          {diagnosticDonutData.map((entry, idx) => (
+                            <Cell
+                              key={entry.name}
+                              fill={DONUT_COLORS[idx % DONUT_COLORS.length]}
+                            />
+                          ))}
+                        </Pie>
+                        <Tooltip />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                      <span className="text-[10px] text-ink-secondary">
+                        Orders
+                      </span>
+                      <span className="text-base font-semibold tabular-nums text-ink">
+                        {diagnosticOrders?.length ?? 0}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="grid w-full grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+                    {diagnosticDonutData.map((item, idx) => (
+                      <div
+                        key={item.name}
+                        className="flex items-center justify-between gap-1.5 truncate"
+                      >
+                        <span className="flex items-center gap-1.5 truncate text-ink-secondary">
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{
+                              backgroundColor:
+                                DONUT_COLORS[idx % DONUT_COLORS.length],
+                            }}
+                          />
+                          <span className="truncate">{item.name}</span>
+                        </span>
+                        <span className="font-medium tabular-nums text-ink">
+                          {item.value}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
-            </div>
+            </section>
           </div>
 
-          <div className="grid divide-y divide-border-subtle lg:col-span-4">
-            <div className="flex items-center justify-between p-5">
-              <div>
-                <p className="text-xs font-medium text-ink-secondary">
-                  Outstanding Balances
-                </p>
-                <p className="mt-1 text-xl font-semibold tabular-nums text-ink">
-                  {formatBdt(analytics?.summary.outstandingBalancesBdt)}
-                </p>
-              </div>
-              <Link
-                href="/billing"
-                className="text-xs font-medium text-forest hover:underline"
-              >
-                View ledger
-              </Link>
-            </div>
-            <div className="flex items-center justify-between p-5">
-              <div>
-                <p className="text-xs font-medium text-ink-secondary">
-                  Waiting Queue & Lab
-                </p>
-                <p className="mt-1 text-lg font-semibold tabular-nums text-ink">
-                  {waitingCount} waiting · {pendingReportsCount}{' '}
-                  {pendingReportsCount === 1 ? 'report' : 'reports'}
-                </p>
-              </div>
-              <Link
-                href="/queue"
-                className="text-xs font-medium text-forest hover:underline"
-              >
-                Open console
-              </Link>
-            </div>
-          </div>
-        </section>
-      )}
-
-      <div className="grid items-start gap-6 lg:grid-cols-12">
-        <section className="rounded-md border border-border-subtle bg-surface lg:col-span-8">
-          <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
-            <h2 className="text-[15px] font-semibold text-ink">
-              Appointment Schedule
-            </h2>
-            <Link
-              href="/appointments"
-              className="text-xs font-medium text-forest hover:underline"
-            >
-              Open schedule
-            </Link>
-          </div>
-          {appointmentsLoading ? (
-            <TableSkeleton rows={4} />
-          ) : !appointments || appointments.length === 0 ? (
-            <EmptyState
-              icon={CalendarClock}
-              title="No appointments scheduled"
-              description="Booked appointments for the selected branch will appear here."
-              action={
-                <Button size="sm" variant="outline" asChild>
-                  <Link href="/appointments">Book Appointment</Link>
-                </Button>
-              }
-            />
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead>ID</TableHead>
-                  <TableHead>Patient</TableHead>
-                  <TableHead>Doctor</TableHead>
-                  <TableHead>Time (Dhaka)</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {appointments.map((apt) => (
-                  <TableRow key={apt.id}>
-                    <TableCell className="font-mono text-xs text-ink-secondary">
-                      {apt.appointmentNo}
-                    </TableCell>
-                    <TableCell>
-                      <Link
-                        href={`/patients/${apt.patient.id}`}
-                        className="font-medium text-ink hover:text-forest hover:underline"
-                      >
-                        {apt.patient.fullName}
-                      </Link>
-                    </TableCell>
-                    <TableCell className="text-ink-secondary">
-                      {apt.doctor.user.fullName}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs text-ink-secondary">
-                      {formatTimeDhaka(apt.startsAt)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        dot
-                        variant={
-                          apt.status === 'COMPLETED' || apt.status === 'CONFIRMED'
-                            ? 'sage'
-                            : apt.status === 'CANCELLED' ||
-                                apt.status === 'NO_SHOW'
-                              ? 'danger'
-                              : 'warning'
-                        }
-                      >
-                        {apt.status}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </section>
-
-        <div className="space-y-6 lg:col-span-4">
-          <section className="rounded-md border border-border-subtle bg-surface">
-            <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
+          <section className="overflow-hidden rounded-xl border border-border-subtle bg-surface">
+            <div className="flex items-center justify-between border-b border-border-subtle px-5 py-3.5">
               <h2 className="text-[15px] font-semibold text-ink">
-                Live Queue ({queueData?.waitingCount ?? 0} waiting)
+                Patient Appointments
+              </h2>
+              <Link
+                href="/appointments"
+                className="text-xs font-medium text-forest hover:underline"
+              >
+                Open schedule
+              </Link>
+            </div>
+            {appointmentsLoading ? (
+              <TableSkeleton rows={4} />
+            ) : !appointments || appointments.length === 0 ? (
+              <EmptyState
+                icon={CalendarClock}
+                title="No appointments scheduled"
+                description="Booked appointments for the selected branch will appear here."
+                action={
+                  <Button size="sm" variant="outline" asChild>
+                    <Link href="/appointments">Book Appointment</Link>
+                  </Button>
+                }
+              />
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>ID</TableHead>
+                    <TableHead>Patient</TableHead>
+                    <TableHead>Doctor</TableHead>
+                    <TableHead>Time (Dhaka)</TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {appointments.map((apt) => (
+                    <TableRow key={apt.id}>
+                      <TableCell className="font-mono text-xs text-ink-secondary">
+                        {apt.appointmentNo}
+                      </TableCell>
+                      <TableCell>
+                        <Link
+                          href={`/patients/${apt.patient.id}`}
+                          className="font-medium text-ink hover:text-forest hover:underline"
+                        >
+                          {apt.patient.fullName}
+                        </Link>
+                      </TableCell>
+                      <TableCell className="text-ink-secondary">
+                        {apt.doctor.user.fullName}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-ink-secondary">
+                        {formatTimeDhaka(apt.startsAt)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          dot
+                          variant={
+                            apt.status === 'COMPLETED' ||
+                            apt.status === 'CONFIRMED'
+                              ? 'sage'
+                              : apt.status === 'CANCELLED' ||
+                                  apt.status === 'NO_SHOW'
+                                ? 'danger'
+                                : 'warning'
+                          }
+                        >
+                          {apt.status}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </section>
+        </div>
+
+        <aside className="space-y-5 xl:col-span-4">
+          <section className="rounded-xl border border-border-subtle bg-surface p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[15px] font-semibold text-ink">
+                {calendar.monthLabel}
+              </h2>
+              <span className="font-mono text-[11px] text-ink-secondary">
+                Asia/Dhaka
+              </span>
+            </div>
+            <div className="mt-3 grid grid-cols-7 gap-1 text-center text-[11px]">
+              {WEEKDAY_HEADERS.map((wd) => (
+                <span key={wd} className="py-1 font-medium text-ink-secondary">
+                  {wd}
+                </span>
+              ))}
+              {Array.from({ length: calendar.firstDay }).map((_, idx) => (
+                <span key={`empty-${idx}`} />
+              ))}
+              {Array.from({ length: calendar.daysInMonth }).map((_, idx) => {
+                const dayNum = idx + 1;
+                const isToday = dayNum === calendar.day;
+                const hasApt = appointmentDaysInMonth.has(dayNum);
+                return (
+                  <span
+                    key={dayNum}
+                    className={`mx-auto flex h-7 w-7 items-center justify-center rounded-full tabular-nums ${
+                      isToday
+                        ? 'bg-forest font-semibold text-white'
+                        : hasApt
+                          ? 'bg-sage font-medium text-forest'
+                          : 'text-ink'
+                    }`}
+                  >
+                    {dayNum}
+                  </span>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-border-subtle bg-surface p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[15px] font-semibold text-ink">
+                Live Queue ({queueData?.waitingCount ?? 0})
               </h2>
               <Link
                 href="/queue"
@@ -393,31 +644,33 @@ export default function DashboardOverviewPage() {
                 Open console
               </Link>
             </div>
-            {queueLoading ? (
-              <TableSkeleton rows={3} />
-            ) : !queueData || queueData.items.length === 0 ? (
-              <EmptyState
-                icon={ListOrdered}
-                title="Queue is clear"
-                description="Checked-in tokens for today will stream here."
-              />
-            ) : (
-              <ul className="divide-y divide-border-subtle">
-                {queueData.items.slice(0, 5).map((q) => (
-                  <li
+            <div className="mt-3 space-y-2.5">
+              {queueLoading ? (
+                <TableSkeleton rows={2} />
+              ) : !queueData || queueData.items.length === 0 ? (
+                <EmptyState
+                  icon={ListOrdered}
+                  title="Queue is clear"
+                  description="Checked-in tokens for today will stream here."
+                />
+              ) : (
+                queueData.items.slice(0, 4).map((q) => (
+                  <div
                     key={q.id}
-                    className="flex items-center justify-between px-4 py-2.5 text-xs"
+                    className="flex items-center justify-between rounded-lg bg-sage/55 px-3 py-2.5 text-xs"
                   >
                     <div>
-                      <span className="font-mono font-semibold text-ink">
+                      <span className="font-mono font-semibold text-forest">
                         {q.tokenCode}
                       </span>
-                      <p className="text-ink-secondary">{q.patient.fullName}</p>
+                      <p className="mt-0.5 font-medium text-ink">
+                        {q.patient.fullName}
+                      </p>
                     </div>
                     <Badge
                       dot
                       variant={
-                        q.status === 'IN_PROGRESS' || q.status === 'CALLED'
+                        q.status === 'SERVING' || q.status === 'CALLED'
                           ? 'sage'
                           : q.status === 'WAITING'
                             ? 'warning'
@@ -426,40 +679,92 @@ export default function DashboardOverviewPage() {
                     >
                       {q.status}
                     </Badge>
-                  </li>
-                ))}
-              </ul>
-            )}
+                  </div>
+                ))
+              )}
+            </div>
           </section>
 
-          <section className="rounded-md border border-border-subtle bg-surface">
-            <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
+          <section className="rounded-xl border border-border-subtle bg-surface p-5">
+            <div className="flex items-center justify-between">
               <h2 className="text-[15px] font-semibold text-ink">
-                Diagnostic Pipeline
+                Doctors&apos; Schedule
               </h2>
               <Link
-                href="/diagnostics"
+                href="/doctors"
                 className="text-xs font-medium text-forest hover:underline"
               >
-                Open lab
+                Directory
               </Link>
             </div>
-            <dl className="grid grid-cols-2 gap-3 p-4 text-xs">
+            <dl className="mt-3 grid grid-cols-3 gap-2 rounded-lg bg-canvas p-3 text-center">
               <div>
-                <dt className="text-ink-secondary">Orders (Period)</dt>
+                <dt className="text-[11px] text-ink-secondary">All</dt>
                 <dd className="mt-0.5 text-base font-semibold tabular-nums text-ink">
-                  {analytics?.summary.diagnosticOrders ?? '—'}
+                  {doctors?.length ?? 0}
                 </dd>
               </div>
               <div>
-                <dt className="text-ink-secondary">Pending Reports</dt>
+                <dt className="text-[11px] text-ink-secondary">Active</dt>
+                <dd className="mt-0.5 text-base font-semibold tabular-nums text-forest">
+                  {activeDoctorsCount}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-ink-secondary">On Today</dt>
                 <dd className="mt-0.5 text-base font-semibold tabular-nums text-ink">
-                  {analytics?.summary.pendingReports ?? '—'}
+                  {onDutyTodayCount}
                 </dd>
               </div>
             </dl>
+            <ul className="mt-3 divide-y divide-border-subtle">
+              {(doctors ?? []).slice(0, 5).map((doc) => {
+                const todayShift = doc.branchSchedules.find(
+                  (s) => s.dayOfWeek === calendar.todayDayOfWeek,
+                );
+                const initials = doc.user.fullName
+                  .replace(/^Dr\.\s*/i, '')
+                  .split(' ')
+                  .map((p) => p[0])
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .join('')
+                  .toUpperCase();
+
+                return (
+                  <li
+                    key={doc.id}
+                    className="flex items-center justify-between gap-2 py-2.5 text-xs"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sage font-mono text-[11px] font-semibold text-forest">
+                        {initials}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-ink">
+                          {doc.user.fullName}
+                        </p>
+                        <p className="truncate text-[11px] text-ink-secondary">
+                          {doc.specialization}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <Badge variant={todayShift ? 'sage' : 'neutral'}>
+                        {todayShift ? 'Available' : 'Off Duty'}
+                      </Badge>
+                      {todayShift && (
+                        <p className="mt-0.5 font-mono text-[10px] text-ink-secondary">
+                          {todayShift.startTime}–{todayShift.endTime}
+                        </p>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           </section>
-        </div>
+        </aside>
       </div>
     </div>
   );

@@ -118,22 +118,16 @@ export function Sidebar({ user, isOpen, onClose, onLogout }: SidebarProps) {
                           href={item.href}
                           onClick={onClose}
                           className={cn(
-                            'relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors',
+                            'flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors',
                             isActive
-                              ? 'bg-sage/80 text-forest'
+                              ? 'bg-forest text-white'
                               : 'text-ink-secondary hover:bg-muted/70 hover:text-ink',
                           )}
                         >
-                          {isActive && (
-                            <span
-                              aria-hidden="true"
-                              className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-forest"
-                            />
-                          )}
                           <Icon
                             className={cn(
                               'h-4 w-4 shrink-0',
-                              isActive ? 'text-forest' : 'text-ink-secondary',
+                              isActive ? 'text-white' : 'text-ink-secondary',
                             )}
                           />
                           <span>{item.label}</span>
