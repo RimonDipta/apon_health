@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #F7F8F5;
+  --bg-surface: #FFFFFF;
+  --bg-muted: #EFF2ED;
+  --text-primary: #202923;
+  --text-secondary: #747D76;
+  --accent-primary: #245C48;
+  --accent-primary-hover: #1D4A3A;
+  --accent-sage: #E5EEE7;
+  --border-subtle: #E6E9E5;
+  --status-success: #245C48;
+  --status-warning: #8A6116;
+  --status-warning-bg: #FBF5E8;
+  --status-danger: #9B2C2C;
+  --status-danger-bg: #FDF2F2;
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-muted: var(--bg-muted);
+  --color-ink: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-forest: var(--accent-primary);
+  --color-forest-hover: var(--accent-primary-hover);
+  --color-sage: var(--accent-sage);
+  --color-border-subtle: var(--border-subtle);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+* {
+  border-color: var(--border-subtle);
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
