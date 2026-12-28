@@ -136,16 +136,6 @@ ALTER TABLE "notifications" ADD CONSTRAINT "notifications_recipient_user_id_fkey
 -- AddForeignKey
 ALTER TABLE "notifications" ADD CONSTRAINT "notifications_branch_id_fkey" FOREIGN KEY ("branch_id") REFERENCES "branches"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
--- Update doctor appointment overlap exclusion constraint to also ignore RESCHEDULED records
-ALTER TABLE "appointments" DROP CONSTRAINT IF EXISTS "appointments_no_doctor_overlap";
-ALTER TABLE "appointments"
-  ADD CONSTRAINT "appointments_no_doctor_overlap"
-  EXCLUDE USING gist (
-    "doctor_id" WITH =,
-    tstzrange("starts_at", "ends_at", '[)') WITH &&
-  )
-  WHERE ("status" NOT IN ('CANCELLED', 'NO_SHOW', 'RESCHEDULED'));
-
 -- Schedule exception time range check
 ALTER TABLE "doctor_schedule_exceptions"
   ADD CONSTRAINT "doctor_schedule_exceptions_valid_range"
