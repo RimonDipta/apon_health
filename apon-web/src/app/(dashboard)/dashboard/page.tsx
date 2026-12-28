@@ -83,6 +83,7 @@ interface DiagnosticOrderSummary {
   id: string;
   orderNo: string;
   status: string;
+  createdAt: string;
 }
 
 interface DoctorSummary {
@@ -134,7 +135,7 @@ function getDhakaTodayParts() {
 export default function DashboardOverviewPage() {
   const { user } = useAuth();
   const { selectedBranchId } = useBranchFilter();
-  const [range, setRange] = useState<'today' | '7d' | '30d'>('today');
+  const [range, setRange] = useState<'today' | '7d' | '30d'>('7d');
   const {
     data: health,
     isFetching: healthChecking,
@@ -166,7 +167,7 @@ export default function DashboardOverviewPage() {
       const res = await apiClient.get<{
         success: boolean;
         data: { items: AppointmentSummary[] };
-      }>('/appointments', { params: { limit: 8, ...branchParam } });
+      }>('/appointments', { params: { limit: 50, ...branchParam } });
       return res.data.data.items;
     },
   });
@@ -188,7 +189,7 @@ export default function DashboardOverviewPage() {
       const res = await apiClient.get<{
         success: boolean;
         data: { items: DiagnosticOrderSummary[] };
-      }>('/diagnostics/orders', { params: { limit: 25, ...branchParam } });
+      }>('/diagnostics/orders', { params: { limit: 50, ...branchParam } });
       return res.data.data.items;
     },
   });
@@ -204,12 +205,36 @@ export default function DashboardOverviewPage() {
     },
   });
 
-  const breakdownChartData = analytics
-    ? Object.entries(analytics.appointmentBreakdown).map(([status, count]) => ({
-        status: status.replaceAll('_', ' '),
-        count,
-      }))
-    : [];
+  const activityChartData = useMemo(() => {
+    const days: Array<{ key: string; label: string; appointments: number; diagnostics: number }> = [];
+    const now = new Date();
+    for (let offset = 6; offset >= 0; offset--) {
+      const d = new Date(now.getTime() - offset * 86_400_000);
+      const key = d.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+      const label = d.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'Asia/Dhaka',
+      });
+      days.push({ key, label, appointments: 0, diagnostics: 0 });
+    }
+    const byKey = new Map(days.map((item) => [item.key, item]));
+    for (const apt of appointments ?? []) {
+      const key = new Date(apt.startsAt).toLocaleDateString('en-CA', {
+        timeZone: 'Asia/Dhaka',
+      });
+      const entry = byKey.get(key);
+      if (entry) entry.appointments += 1;
+    }
+    for (const order of diagnosticOrders ?? []) {
+      const key = new Date(order.createdAt).toLocaleDateString('en-CA', {
+        timeZone: 'Asia/Dhaka',
+      });
+      const entry = byKey.get(key);
+      if (entry) entry.diagnostics += 1;
+    }
+    return days;
+  }, [appointments, diagnosticOrders]);
 
   const diagnosticDonutData = useMemo(() => {
     if (!diagnosticOrders || diagnosticOrders.length === 0) return [];
@@ -388,49 +413,52 @@ export default function DashboardOverviewPage() {
 
           <div className="grid gap-4 lg:grid-cols-12">
             <section className="rounded-xl border border-border-subtle bg-surface p-5 lg:col-span-7">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-[15px] font-semibold text-ink">
-                    Appointment Activity
+                    Clinical Activity (Last 7 Days)
                   </h2>
                   <p className="text-xs text-ink-secondary">
-                    Status distribution for{' '}
-                    {range === 'today' ? 'today' : `the last ${range}`}
+                    Daily appointments and diagnostic orders (Asia/Dhaka)
                   </p>
                 </div>
-                <Link
-                  href="/appointments"
-                  className="text-xs font-medium text-forest hover:underline"
-                >
-                  Schedule
-                </Link>
+                <div className="flex items-center gap-3 text-[11px] text-ink-secondary">
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-forest" />
+                    Appointments
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-[#86B09C]" />
+                    Diagnostics
+                  </span>
+                </div>
               </div>
-              <div className="mt-4">
-                {breakdownChartData.length === 0 ? (
-                  <div className="flex h-40 items-center justify-center rounded-lg bg-canvas px-4 text-center text-xs text-ink-secondary">
-                    No appointment activity recorded in the selected period.
-                  </div>
-                ) : (
-                  <div className="h-40 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={breakdownChartData}>
-                        <XAxis
-                          dataKey="status"
-                          tick={{ fontSize: 11, fill: '#747D76' }}
-                          axisLine={false}
-                          tickLine={false}
-                        />
-                        <Tooltip />
-                        <Bar
-                          dataKey="count"
-                          fill="#245C48"
-                          radius={[6, 6, 0, 0]}
-                          maxBarSize={42}
-                        />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
+              <div className="mt-4 h-44 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={activityChartData} barGap={4}>
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fontSize: 11, fill: '#747D76' }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip />
+                    <Bar
+                      dataKey="appointments"
+                      name="Appointments"
+                      fill="#245C48"
+                      radius={[4, 4, 0, 0]}
+                      maxBarSize={24}
+                    />
+                    <Bar
+                      dataKey="diagnostics"
+                      name="Diagnostic Orders"
+                      fill="#86B09C"
+                      radius={[4, 4, 0, 0]}
+                      maxBarSize={24}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
             </section>
 
@@ -548,7 +576,7 @@ export default function DashboardOverviewPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {appointments.map((apt) => (
+                  {(appointments ?? []).slice(0, 8).map((apt) => (
                     <TableRow key={apt.id}>
                       <TableCell className="font-mono text-xs text-ink-secondary">
                         {apt.appointmentNo}
