@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { Plus, Search, Users } from 'lucide-react';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useBranchFilter } from '@/components/providers/BranchProvider';
+import { InitialsAvatar } from '@/components/ui/avatar-initials';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -161,17 +162,26 @@ export default function PatientsPage() {
           />
         </div>
 
-        <div className="w-44">
-          <Select
-            aria-label="Filter by gender"
-            value={genderFilter}
-            onChange={(e) => setGenderFilter(e.target.value)}
-          >
-            <option value="ALL">All Genders</option>
-            <option value="MALE">Male</option>
-            <option value="FEMALE">Female</option>
-            <option value="OTHER">Other</option>
-          </Select>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { value: 'ALL', label: 'All' },
+            { value: 'MALE', label: 'Male' },
+            { value: 'FEMALE', label: 'Female' },
+            { value: 'OTHER', label: 'Other' },
+          ].map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => setGenderFilter(opt.value)}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                genderFilter === opt.value
+                  ? 'bg-forest text-white'
+                  : 'border border-border-subtle bg-surface text-ink-secondary hover:bg-muted hover:text-ink'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -209,21 +219,27 @@ export default function PatientsPage() {
                       {patient.mrn}
                     </TableCell>
                     <TableCell>
-                      <Link
-                        href={`/patients/${patient.id}`}
-                        className="font-medium text-ink hover:text-forest hover:underline"
-                      >
-                        {patient.fullName}
-                      </Link>
-                      <p className="text-[11px] text-ink-secondary">
-                        {patient.gender}
-                        {patient.bloodGroup ? ` · ${patient.bloodGroup}` : ''}
-                      </p>
+                      <div className="flex items-center gap-2.5">
+                        <InitialsAvatar name={patient.fullName} />
+                        <div>
+                          <Link
+                            href={`/patients/${patient.id}`}
+                            className="font-medium text-ink hover:text-forest hover:underline"
+                          >
+                            {patient.fullName}
+                          </Link>
+                          <p className="text-xs text-ink-secondary">
+                            {patient.gender.charAt(0) +
+                              patient.gender.slice(1).toLowerCase()}
+                            {patient.bloodGroup ? ` · ${patient.bloodGroup}` : ''}
+                          </p>
+                        </div>
+                      </div>
                     </TableCell>
                     <TableCell>
                       <p className="font-mono text-xs text-ink">{patient.phone}</p>
                       {patient.email && (
-                        <p className="text-[11px] text-ink-secondary">
+                        <p className="text-xs text-ink-secondary">
                           {patient.email}
                         </p>
                       )}

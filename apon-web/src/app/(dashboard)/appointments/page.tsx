@@ -10,11 +10,13 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  MoreHorizontal,
   UserCheck,
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useBranchFilter } from '@/components/providers/BranchProvider';
+import { InitialsAvatar } from '@/components/ui/avatar-initials';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -24,6 +26,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -356,27 +365,35 @@ export default function AppointmentsPage() {
           </Select>
         </div>
 
-        <div className="w-44">
-          <Select
-            aria-label="Filter by status"
-            value={filterStatus}
-            onChange={(e) => {
-              setFilterStatus(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">All Statuses</option>
-            <option value="CONFIRMED">Confirmed</option>
-            <option value="WAITING">Waiting</option>
-            <option value="IN_CONSULTATION">In Consultation</option>
-            <option value="COMPLETED">Completed</option>
-            <option value="CANCELLED">Cancelled</option>
-            <option value="RESCHEDULED">Rescheduled</option>
-          </Select>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { value: '', label: 'All' },
+            { value: 'CONFIRMED', label: 'Confirmed' },
+            { value: 'WAITING', label: 'Waiting' },
+            { value: 'IN_CONSULTATION', label: 'In Consultation' },
+            { value: 'COMPLETED', label: 'Completed' },
+            { value: 'CANCELLED', label: 'Cancelled' },
+          ].map((opt) => (
+            <button
+              key={opt.label}
+              type="button"
+              onClick={() => {
+                setFilterStatus(opt.value);
+                setPage(1);
+              }}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                filterStatus === opt.value
+                  ? 'bg-forest text-white'
+                  : 'border border-border-subtle bg-surface text-ink-secondary hover:bg-muted hover:text-ink'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-md border border-border-subtle bg-surface">
+      <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface">
         {isLoading ? (
           <TableSkeleton rows={6} />
         ) : !appointmentsData || appointmentsData.items.length === 0 ? (
@@ -406,15 +423,20 @@ export default function AppointmentsPage() {
                       {apt.appointmentNo}
                     </TableCell>
                     <TableCell>
-                      <Link
-                        href={`/patients/${apt.patient.id}`}
-                        className="font-medium text-ink hover:text-forest hover:underline"
-                      >
-                        {apt.patient.fullName}
-                      </Link>
-                      <p className="font-mono text-xs text-ink-secondary">
-                        {apt.patient.mrn}
-                      </p>
+                      <div className="flex items-center gap-2.5">
+                        <InitialsAvatar name={apt.patient.fullName} />
+                        <div>
+                          <Link
+                            href={`/patients/${apt.patient.id}`}
+                            className="font-medium text-ink hover:text-forest hover:underline"
+                          >
+                            {apt.patient.fullName}
+                          </Link>
+                          <p className="font-mono text-xs text-ink-secondary">
+                            {apt.patient.mrn}
+                          </p>
+                        </div>
+                      </div>
                     </TableCell>
                     <TableCell className="text-ink-secondary">
                       {apt.doctor.user.fullName}
@@ -446,7 +468,7 @@ export default function AppointmentsPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="flex items-center justify-end gap-1.5">
                         {user?.role !== 'PATIENT' &&
                           ['REQUESTED', 'SCHEDULED', 'CONFIRMED'].includes(
                             apt.status,
@@ -463,14 +485,13 @@ export default function AppointmentsPage() {
                           )}
                         {user?.role !== 'PATIENT' &&
                           [
-                            'CONFIRMED',
                             'CHECKED_IN',
                             'WAITING',
                             'IN_CONSULTATION',
                           ].includes(apt.status) && (
                             <Button
                               size="sm"
-                              variant="ghost"
+                              variant="outline"
                               disabled={completeMutation.isPending}
                               onClick={() =>
                                 void completeMutation.mutateAsync(apt.id)
@@ -480,17 +501,57 @@ export default function AppointmentsPage() {
                               Complete
                             </Button>
                           )}
-                        {['REQUESTED', 'SCHEDULED', 'CONFIRMED'].includes(
-                          apt.status,
-                        ) && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setCancelTarget(apt)}
-                          >
-                            <XCircle className="h-3.5 w-3.5 text-[#9B2C2C]" />
-                            Cancel
-                          </Button>
+                        {[
+                          'REQUESTED',
+                          'SCHEDULED',
+                          'CONFIRMED',
+                          'CHECKED_IN',
+                          'WAITING',
+                          'IN_CONSULTATION',
+                        ].includes(apt.status) && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                aria-label="More appointment actions"
+                              >
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent>
+                              {user?.role !== 'PATIENT' &&
+                                [
+                                  'CONFIRMED',
+                                  'CHECKED_IN',
+                                  'WAITING',
+                                  'IN_CONSULTATION',
+                                ].includes(apt.status) && (
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      void completeMutation.mutateAsync(apt.id)
+                                    }
+                                  >
+                                    <CheckCircle2 className="h-3.5 w-3.5 text-forest" />
+                                    Mark Completed
+                                  </DropdownMenuItem>
+                                )}
+                              {['REQUESTED', 'SCHEDULED', 'CONFIRMED'].includes(
+                                apt.status,
+                              ) && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    className="text-[#9B2C2C] focus:bg-[#FDF2F2]"
+                                    onClick={() => setCancelTarget(apt)}
+                                  >
+                                    <XCircle className="h-3.5 w-3.5" />
+                                    Cancel Appointment
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         )}
                       </div>
                     </TableCell>

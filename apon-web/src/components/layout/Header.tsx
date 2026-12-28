@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   Building2,
@@ -52,11 +52,30 @@ export function Header({
   const [notifOpen, setNotifOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const notifRef = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
   const { branches, selectedBranchId, setSelectedBranchId, activeBranch } =
     useBranchFilter();
 
   const canQuickSearch = user.role !== 'PATIENT';
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNotifOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [notifOpen]);
 
   useEffect(() => {
     if (!canQuickSearch) return;
@@ -151,7 +170,7 @@ export function Header({
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="hidden items-center gap-2 rounded-xl border border-border-subtle bg-canvas px-3 py-1.5 text-xs text-ink-secondary transition-colors hover:bg-muted hover:text-ink sm:flex"
+            className="hidden items-center gap-2 rounded-xl border border-border-subtle bg-canvas px-3 py-1.5 text-xs text-ink-secondary transition-colors hover:bg-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/40 sm:flex"
           >
             <Search className="h-3.5 w-3.5" />
             <span>Search patients...</span>
@@ -185,11 +204,13 @@ export function Header({
           )}
         </div>
 
-        <div className="relative">
+        <div className="relative" ref={notifRef}>
           <button
             type="button"
             onClick={() => setNotifOpen((v) => !v)}
-            className="relative rounded-xl border border-border-subtle bg-surface p-2 text-ink-secondary hover:bg-muted hover:text-ink"
+            aria-expanded={notifOpen}
+            aria-haspopup="true"
+            className="relative rounded-xl border border-border-subtle bg-surface p-2 text-ink-secondary hover:bg-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/40"
             aria-label="Notifications"
           >
             <Bell className="h-4 w-4" />

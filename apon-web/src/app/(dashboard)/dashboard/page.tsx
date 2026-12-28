@@ -29,6 +29,7 @@ import {
 } from 'recharts';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useBranchFilter } from '@/components/providers/BranchProvider';
+import { InitialsAvatar } from '@/components/ui/avatar-initials';
 import { Badge } from '@/components/ui/badge';
 import { ChartTooltip } from '@/components/ui/chart-tooltip';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -655,14 +656,6 @@ export default function DashboardOverviewPage() {
                   const todayShift = doc.branchSchedules.find(
                     (s) => s.dayOfWeek === calendar.todayDayOfWeek,
                   );
-                  const initials = doc.user.fullName
-                    .replace(/^Dr\.\s*/i, '')
-                    .split(' ')
-                    .map((p) => p[0])
-                    .filter(Boolean)
-                    .slice(0, 2)
-                    .join('')
-                    .toUpperCase();
 
                   return (
                     <li
@@ -670,9 +663,7 @@ export default function DashboardOverviewPage() {
                       className="flex items-center justify-between gap-2 py-3 text-sm"
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sage font-mono text-xs font-semibold text-forest">
-                          {initials}
-                        </span>
+                        <InitialsAvatar name={doc.user.fullName} className="h-9 w-9" />
                         <div className="min-w-0">
                           <p className="truncate font-medium text-ink">
                             {doc.user.fullName}
@@ -687,7 +678,7 @@ export default function DashboardOverviewPage() {
                           {todayShift ? 'Available' : 'Off Duty'}
                         </Badge>
                         {todayShift && (
-                          <p className="mt-0.5 font-mono text-[11px] text-ink-secondary">
+                          <p className="mt-0.5 font-mono text-xs text-ink-secondary">
                             {todayShift.startTime}–{todayShift.endTime}
                           </p>
                         )}
@@ -726,14 +717,17 @@ export default function DashboardOverviewPage() {
                         href={`/patients/${apt.patient.id}`}
                         className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-canvas/60 px-3 py-2.5 transition-colors hover:bg-sage/40"
                       >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-ink">
-                            {apt.patient.fullName}
-                          </p>
-                          <p className="truncate text-xs text-ink-secondary">
-                            {apt.doctor.user.fullName} ·{' '}
-                            {formatTimeDhaka(apt.startsAt)}
-                          </p>
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <InitialsAvatar name={apt.patient.fullName} />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-ink">
+                              {apt.patient.fullName}
+                            </p>
+                            <p className="truncate text-xs text-ink-secondary">
+                              {apt.doctor.user.fullName} ·{' '}
+                              {formatTimeDhaka(apt.startsAt)}
+                            </p>
+                          </div>
                         </div>
                         <ChevronRight className="h-4 w-4 shrink-0 text-ink-secondary" />
                       </Link>
@@ -798,31 +792,48 @@ export default function DashboardOverviewPage() {
                 Schedule
               </Link>
             </div>
-            <div className="mt-3 space-y-2.5">
-              {todayAppointments.length === 0 ? (
-                <p className="rounded-xl bg-canvas p-3 text-sm text-ink-secondary">
-                  No appointments scheduled for today.
-                </p>
-              ) : (
-                todayAppointments.map((apt) => (
-                  <div
-                    key={apt.id}
-                    className="rounded-xl bg-sage/65 px-3.5 py-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-sm font-semibold text-ink">
-                        {apt.patient.fullName}
-                      </p>
-                      <span className="flex items-center gap-1 font-mono text-xs text-forest">
-                        <Clock className="h-3 w-3" />
-                        {formatTimeDhaka(apt.startsAt)}
+            <div className="mt-3 space-y-2">
+              {['09:00', '10:00', '11:00', '14:00', '15:00', '16:00'].map(
+                (hourPrefix) => {
+                  const hourNum = hourPrefix.slice(0, 2);
+                  const slotApts = todayAppointments.filter((apt) =>
+                    formatTimeDhaka(apt.startsAt).startsWith(hourNum),
+                  );
+                  return (
+                    <div key={hourPrefix} className="flex items-start gap-2.5">
+                      <span className="w-11 shrink-0 pt-2 font-mono text-xs text-ink-secondary">
+                        {hourPrefix}
                       </span>
+                      {slotApts.length === 0 ? (
+                        <div className="flex-1 rounded-xl border border-dashed border-border-subtle px-3 py-2 text-xs text-ink-secondary/70">
+                          Open slot
+                        </div>
+                      ) : (
+                        <div className="flex-1 space-y-1.5">
+                          {slotApts.map((apt) => (
+                            <div
+                              key={apt.id}
+                              className="rounded-xl bg-sage/75 px-3 py-2"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="truncate text-xs font-semibold text-ink">
+                                  {apt.patient.fullName}
+                                </p>
+                                <span className="flex items-center gap-1 font-mono text-xs text-forest">
+                                  <Clock className="h-3 w-3" />
+                                  {formatTimeDhaka(apt.startsAt)}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 truncate text-xs text-ink-secondary">
+                                {apt.doctor.user.fullName}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                    <p className="mt-0.5 truncate text-xs text-ink-secondary">
-                      {apt.doctor.user.fullName}
-                    </p>
-                  </div>
-                ))
+                  );
+                },
               )}
             </div>
           </section>
