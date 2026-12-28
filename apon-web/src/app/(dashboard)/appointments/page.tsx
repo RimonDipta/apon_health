@@ -428,33 +428,58 @@ export default function AppointmentsPage() {
           </>
         ) : (
           <div className="divide-y divide-border-subtle">
-            {appointmentsData.items.map((apt) => (
-              <div
-                key={apt.id}
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs hover:bg-canvas"
-              >
-                <div className="flex items-center gap-4">
-                  <span className="w-28 font-mono font-semibold text-forest">
-                    {formatTimeDhaka(apt.startsAt)} –{' '}
-                    {formatTimeDhaka(apt.endsAt)}
-                  </span>
-                  <div>
-                    <p className="font-medium text-ink">
-                      {apt.patient.fullName}{' '}
-                      <span className="font-mono text-[11px] text-ink-secondary">
-                        ({apt.patient.mrn})
-                      </span>
-                    </p>
-                    <p className="text-ink-secondary">
-                      {apt.doctor.user.fullName} · {apt.branch.code}
-                    </p>
+            {['09', '10', '11', '12', '13', '14', '15', '16', '17', '18'].map(
+              (hour) => {
+                const hourItems = appointmentsData.items.filter((apt) =>
+                  formatTimeDhaka(apt.startsAt).startsWith(`${hour}:`),
+                );
+                return (
+                  <div
+                    key={hour}
+                    className="grid grid-cols-12 items-stretch text-xs"
+                  >
+                    <div className="col-span-2 border-r border-border-subtle bg-canvas px-4 py-3 font-mono text-ink-secondary sm:col-span-1">
+                      {hour}:00
+                    </div>
+                    <div className="col-span-10 flex flex-wrap items-center gap-2 px-4 py-2.5 sm:col-span-11">
+                      {hourItems.length === 0 ? (
+                        <span className="text-[11px] text-ink-secondary/50">
+                          —
+                        </span>
+                      ) : (
+                        hourItems.map((apt) => (
+                          <div
+                            key={apt.id}
+                            className="flex items-center gap-3 rounded-md border border-forest/25 border-l-2 border-l-forest bg-sage/40 px-3 py-2"
+                          >
+                            <div>
+                              <p className="font-mono text-[11px] font-semibold text-forest">
+                                {formatTimeDhaka(apt.startsAt)} –{' '}
+                                {formatTimeDhaka(apt.endsAt)}
+                              </p>
+                              <p className="font-medium text-ink">
+                                {apt.patient.fullName}
+                              </p>
+                              <p className="text-[11px] text-ink-secondary">
+                                {apt.doctor.user.fullName} · {apt.branch.code}
+                              </p>
+                            </div>
+                            <Badge
+                              dot
+                              variant={
+                                apt.status === 'CONFIRMED' ? 'sage' : 'neutral'
+                              }
+                            >
+                              {apt.status}
+                            </Badge>
+                          </div>
+                        ))
+                      )}
+                    </div>
                   </div>
-                </div>
-                <Badge dot variant={apt.status === 'CONFIRMED' ? 'sage' : 'neutral'}>
-                  {apt.status}
-                </Badge>
-              </div>
-            ))}
+                );
+              },
+            )}
           </div>
         )}
       </div>

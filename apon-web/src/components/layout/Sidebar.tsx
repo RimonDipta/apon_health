@@ -52,7 +52,7 @@ export function Sidebar({ user, isOpen, onClose, onLogout }: SidebarProps) {
 
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col border-r border-border-subtle bg-surface transition-transform duration-150 print:hidden lg:static lg:translate-x-0',
+          'fixed inset-y-0 left-0 z-40 flex w-58 shrink-0 flex-col border-r border-border-subtle bg-surface transition-transform duration-150 print:hidden lg:static lg:translate-x-0',
           isOpen ? 'translate-x-0' : '-translate-x-full',
         )}
         aria-label="Primary navigation"
@@ -67,9 +67,9 @@ export function Sidebar({ user, isOpen, onClose, onLogout }: SidebarProps) {
                 aria-hidden="true"
               >
                 <path
-                  d="M12 5V19M5 12H19"
+                  d="M12 4.5V19.5M4.5 12H19.5"
                   stroke="currentColor"
-                  strokeWidth="2.5"
+                  strokeWidth="2.4"
                   strokeLinecap="round"
                 />
               </svg>
@@ -79,7 +79,7 @@ export function Sidebar({ user, isOpen, onClose, onLogout }: SidebarProps) {
                 APON Health
               </span>
               <span className="mt-0.5 block text-[10px] font-medium text-ink-secondary">
-                Clinical Operations
+                Clinical Workspace
               </span>
             </div>
           </Link>
@@ -102,7 +102,7 @@ export function Sidebar({ user, isOpen, onClose, onLogout }: SidebarProps) {
 
             return (
               <div key={section}>
-                <p className="mb-1 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-ink-secondary/80">
+                <p className="mb-1 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-ink-secondary/75">
                   {SECTION_LABELS[section]}
                 </p>
                 <ul className="space-y-0.5">
@@ -118,12 +118,18 @@ export function Sidebar({ user, isOpen, onClose, onLogout }: SidebarProps) {
                           href={item.href}
                           onClick={onClose}
                           className={cn(
-                            'flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors',
+                            'relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors',
                             isActive
-                              ? 'bg-sage text-forest'
-                              : 'text-ink-secondary hover:bg-muted hover:text-ink',
+                              ? 'bg-sage/80 text-forest'
+                              : 'text-ink-secondary hover:bg-muted/70 hover:text-ink',
                           )}
                         >
+                          {isActive && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-forest"
+                            />
+                          )}
                           <Icon
                             className={cn(
                               'h-4 w-4 shrink-0',
@@ -141,9 +147,9 @@ export function Sidebar({ user, isOpen, onClose, onLogout }: SidebarProps) {
           })}
         </nav>
 
-        <div className="border-t border-border-subtle p-3">
-          <div className="flex items-center justify-between gap-2 rounded-md bg-canvas px-2.5 py-2">
-            <div className="flex min-w-0 items-center gap-2.5">
+        <div className="border-t border-border-subtle p-2.5">
+          <div className="flex items-center justify-between gap-2 rounded-md border border-border-subtle bg-canvas px-2.5 py-2">
+            <div className="flex min-w-0 items-center gap-2">
               <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sage font-mono text-[11px] font-semibold text-forest">
                 {initials}
               </div>

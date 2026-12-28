@@ -166,6 +166,57 @@ export default function BillingPage() {
         }
       />
 
+      <div className="grid grid-cols-1 divide-y divide-border-subtle rounded-md border border-border-subtle bg-surface sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <div className="p-4">
+          <p className="text-[11px] font-medium text-ink-secondary">
+            Total Billed (Loaded)
+          </p>
+          <p className="mt-1 font-mono text-xl font-semibold text-ink">
+            BDT{' '}
+            {(
+              (invoices ?? []).reduce(
+                (acc, inv) => acc + Math.round(Number(inv.totalAmount) * 100),
+                0,
+              ) / 100
+            ).toFixed(2)}
+          </p>
+        </div>
+        <div className="p-4">
+          <p className="text-[11px] font-medium text-ink-secondary">
+            Collected Paid
+          </p>
+          <p className="mt-1 font-mono text-xl font-semibold text-forest">
+            BDT{' '}
+            {(
+              (invoices ?? []).reduce(
+                (acc, inv) => acc + Math.round(Number(inv.paidAmount) * 100),
+                0,
+              ) / 100
+            ).toFixed(2)}
+          </p>
+        </div>
+        <div className="p-4">
+          <p className="text-[11px] font-medium text-ink-secondary">
+            Outstanding Balance
+          </p>
+          <p className="mt-1 font-mono text-xl font-semibold text-ink">
+            BDT{' '}
+            {(
+              (invoices ?? []).reduce(
+                (acc, inv) =>
+                  acc +
+                  Math.max(
+                    0,
+                    Math.round(Number(inv.totalAmount) * 100) -
+                      Math.round(Number(inv.paidAmount) * 100),
+                  ),
+                0,
+              ) / 100
+            ).toFixed(2)}
+          </p>
+        </div>
+      </div>
+
       <div className="w-48 print:hidden">
         <Select
           aria-label="Filter by invoice status"

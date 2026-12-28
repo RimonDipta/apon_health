@@ -163,71 +163,76 @@ export default function QueuePage() {
         }
       />
 
-      <div className="grid gap-4 md:grid-cols-12">
-        <section className="rounded-md border border-border-subtle bg-surface p-4 md:col-span-5">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
-            Currently Serving / Called
-          </p>
+      <div className="grid overflow-hidden rounded-lg border border-border-subtle bg-surface md:grid-cols-12">
+        <section className="flex flex-col justify-between bg-forest p-5 text-white md:col-span-5">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-white/75">
+            <span>Now Serving</span>
+            <span className="font-mono">{data?.date ?? 'Today'}</span>
+          </div>
           {currentServing.length === 0 ? (
-            <p className="mt-2 text-xs text-ink-secondary">
-              No active token currently called.
-            </p>
+            <div className="py-6">
+              <p className="font-mono text-2xl font-semibold text-white/80">
+                —
+              </p>
+              <p className="mt-1 text-xs text-white/70">
+                No active token currently called
+              </p>
+            </div>
           ) : (
-            <div className="mt-2.5 flex flex-wrap gap-2">
+            <div className="my-4 space-y-2">
               {currentServing.map((entry) => (
-                <div
-                  key={entry.id}
-                  className="rounded-md border border-forest/25 bg-sage px-3 py-2"
-                >
-                  <p className="font-mono text-sm font-semibold text-forest">
+                <div key={entry.id}>
+                  <p className="font-mono text-3xl font-semibold tracking-tight text-white">
                     {entry.tokenCode}
                   </p>
-                  <p className="text-xs font-medium text-ink">
+                  <p className="mt-0.5 text-sm font-medium text-white/90">
                     {entry.patient.fullName}
+                    {entry.doctor ? ` · ${entry.doctor.user.fullName}` : ''}
                   </p>
                 </div>
               ))}
             </div>
           )}
+          <div className="border-t border-white/15 pt-3 text-[11px] text-white/75">
+            {data?.waitingCount ?? 0} patient(s) currently waiting
+          </div>
         </section>
 
-        <section className="rounded-md border border-border-subtle bg-surface p-4 md:col-span-5">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
-            Next in Queue
-          </p>
+        <section className="p-5 md:col-span-7">
+          <div className="flex items-center justify-between border-b border-border-subtle pb-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+              Waiting Tokens
+            </p>
+            <span className="font-mono text-xs text-ink-secondary">
+              Next {nextWaiting.length} up
+            </span>
+          </div>
           {nextWaiting.length === 0 ? (
-            <p className="mt-2 text-xs text-ink-secondary">
-              No patients waiting.
+            <p className="py-8 text-center text-xs text-ink-secondary">
+              No patients waiting in queue.
             </p>
           ) : (
-            <ul className="mt-2 space-y-1.5 text-xs">
+            <ul className="mt-2 divide-y divide-border-subtle text-xs">
               {nextWaiting.map((entry) => (
                 <li
                   key={entry.id}
-                  className="flex items-center justify-between rounded-sm bg-canvas px-2.5 py-1.5"
+                  className="flex items-center justify-between py-2.5"
                 >
-                  <span className="font-mono font-semibold text-ink">
-                    {entry.tokenCode}
-                  </span>
-                  <span className="text-ink-secondary">
-                    {entry.patient.fullName}
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono font-semibold text-forest">
+                      {entry.tokenCode}
+                    </span>
+                    <span className="font-medium text-ink">
+                      {entry.patient.fullName}
+                    </span>
+                  </div>
+                  <span className="font-mono text-[11px] text-ink-secondary">
+                    {entry.departmentCode} · {formatWaitMinutes(entry.createdAt)}
                   </span>
                 </li>
               ))}
             </ul>
           )}
-        </section>
-
-        <section className="rounded-md border border-border-subtle bg-surface p-4 md:col-span-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
-            Waiting Count
-          </p>
-          <p className="mt-2 font-mono text-3xl font-semibold text-ink">
-            {data?.waitingCount ?? 0}
-          </p>
-          <p className="mt-1 font-mono text-[11px] text-ink-secondary">
-            {data?.date ?? 'Today'}
-          </p>
         </section>
       </div>
 
