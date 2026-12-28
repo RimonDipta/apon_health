@@ -132,5 +132,60 @@ Seeded by `npx prisma db seed` (development only, password `AponDev!2026ChangeMe
 - `lab.north@aponhealth.example` (`LAB_TECHNICIAN`)
 - `patient.demo@aponhealth.example` (`PATIENT`)
 
-### Security Testing
-Run `npm test` in `apon-api` to execute `tests/health.test.ts`, `tests/auth.test.ts`, and `tests/users.test.ts`.
+### Automated Testing
+Run `npm test` in `apon-api` to execute all 9 Vitest + Supertest suites (44 tests total):
+- `tests/health.test.ts` — Liveness & PostgreSQL connectivity checks
+- `tests/auth.test.ts` — Login, logout, refresh rotation, replay detection, CSRF, inactive users
+- `tests/users.test.ts` — RBAC, branch isolation, privilege escalation guards
+- `tests/patients.test.ts` — Centralized patient registration, search, duplicate detection, cross-branch linking
+- `tests/appointments.test.ts` — Slot generation, `EXCLUDE USING gist` conflict handling, cancellations & rescheduling
+- `tests/queue.test.ts` — Atomic daily serials, concurrent call conflict prevention, state transitions
+- `tests/diagnostics.test.ts` — Orders, sample collection/rejection, report approval & private download auth
+- `tests/billing.test.ts` — Integer-paisa totals, idempotent payments, partial payments, refund caps
+- `tests/analytics.test.ts` — Timezone-aware operational & financial aggregation
+
+## Entity Relationship Diagram (ERD)
+
+```mermaid
+erDiagram
+  Branch ||--o{ UserBranchAccess : "grants access"
+  User ||--o{ UserBranchAccess : "assigned to"
+  User ||--o{ RefreshSession : "owns"
+  User ||--o| Patient : "portal account"
+  User ||--o| Doctor : "clinician account"
+
+  Patient ||--o{ PatientBranchProfile : "visited"
+  Branch ||--o{ PatientBranchProfile : "tracks"
+
+  Doctor ||--o{ DoctorBranchSchedule : "works"
+  Branch ||--o{ DoctorBranchSchedule : "hosts"
+  Doctor ||--o{ DoctorScheduleException : "has"
+
+  Patient ||--o{ Appointment : "books"
+  Doctor ||--o{ Appointment : "consults"
+  Branch ||--o{ Appointment : "schedules"
+  Appointment ||--o{ AppointmentStatusHistory : "logs"
+  Appointment ||--o| QueueEntry : "checks into"
+
+  Branch ||--o{ BranchQueueCounter : "resets daily"
+  Branch ||--o{ QueueEntry : "manages"
+  Doctor ||--o{ QueueEntry : "serves"
+  Patient ||--o{ QueueEntry : "waits in"
+
+  DiagnosticTest ||--o{ BranchDiagnosticPricing : "priced at"
+  Branch ||--o{ BranchDiagnosticPricing : "sets"
+  Patient ||--o{ DiagnosticOrder : "orders"
+  Branch ||--o{ DiagnosticOrder : "processes"
+  DiagnosticOrder ||--|{ DiagnosticOrderItem : "contains"
+  DiagnosticTest ||--o{ DiagnosticOrderItem : "tested as"
+
+  Patient ||--o{ Invoice : "billed"
+  Branch ||--o{ Invoice : "issues"
+  Invoice ||--|{ InvoiceItem : "itemizes"
+  Invoice ||--o{ Payment : "receives"
+  Payment ||--o{ Refund : "refunded by"
+
+  Branch ||--o{ AuditLog : "scoped to"
+  User ||--o{ AuditLog : "acted by"
+  User ||--o{ Notification : "notified"
+```
