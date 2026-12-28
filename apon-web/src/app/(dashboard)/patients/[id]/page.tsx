@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/table';
 import { Tabs } from '@/components/ui/tabs';
 import { apiClient } from '@/lib/api-client';
+import { formatDateTimeDhaka } from '@/lib/date';
 
 interface PatientDetail {
   id: string;
@@ -232,7 +233,7 @@ export default function PatientDetailPage() {
                       <TableCell>{a.doctor.user.fullName}</TableCell>
                       <TableCell className="font-mono text-xs">{a.branch.code}</TableCell>
                       <TableCell className="font-mono text-xs text-ink-secondary">
-                        {new Date(a.startsAt).toISOString().slice(0, 16).replace('T', ' ')}
+                        {formatDateTimeDhaka(a.startsAt)}
                       </TableCell>
                       <TableCell>
                         <Badge variant="neutral">{a.status}</Badge>

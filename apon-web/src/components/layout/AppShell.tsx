@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 
@@ -19,10 +20,24 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (isLoading || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
-        <div className="flex items-center gap-3 text-xs text-ink-secondary">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-forest" />
-          <span>Verifying clinical session...</span>
+      <div className="flex min-h-screen bg-canvas">
+        <div className="hidden w-60 shrink-0 border-r border-border-subtle bg-surface p-4 lg:block">
+          <Skeleton className="h-7 w-32" />
+          <div className="mt-6 space-y-2.5">
+            {Array.from({ length: 7 }).map((_, i) => (
+              <Skeleton key={i} className="h-7 w-full" />
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-1 flex-col">
+          <div className="flex h-13 items-center justify-between border-b border-border-subtle bg-surface px-6">
+            <Skeleton className="h-4 w-44" />
+            <Skeleton className="h-7 w-36" />
+          </div>
+          <div className="mx-auto w-full max-w-[1400px] space-y-4 px-6 py-6">
+            <Skeleton className="h-8 w-56" />
+            <Skeleton className="h-64 w-full" />
+          </div>
         </div>
       </div>
     );

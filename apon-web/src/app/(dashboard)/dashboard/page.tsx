@@ -28,6 +28,7 @@ import {
 import { Tabs } from '@/components/ui/tabs';
 import { useHealthCheck } from '@/hooks/useHealthCheck';
 import { apiClient } from '@/lib/api-client';
+import { formatTimeDhaka } from '@/lib/date';
 
 interface AnalyticsOverview {
   period: { range: string; fromDate: string; toDate: string; timezone: string };
@@ -271,10 +272,7 @@ export default function DashboardOverviewPage() {
                       {apt.doctor.user.fullName}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-ink-secondary">
-                      {new Date(apt.startsAt).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
+                      {formatTimeDhaka(apt.startsAt)}
                     </TableCell>
                     <TableCell>
                       <Badge

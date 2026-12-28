@@ -40,6 +40,7 @@ import {
 import { Tabs } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/toast';
 import { apiClient } from '@/lib/api-client';
+import { formatDateTimeDhaka, formatTimeDhaka } from '@/lib/date';
 
 interface AppointmentRecord {
   id: string;
@@ -378,10 +379,7 @@ export default function AppointmentsPage() {
                       {apt.branch.code}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-ink-secondary">
-                      {new Date(apt.startsAt)
-                        .toISOString()
-                        .slice(0, 16)
-                        .replace('T', ' ')}
+                      {formatDateTimeDhaka(apt.startsAt)}
                     </TableCell>
                     <TableCell>
                       <Badge
@@ -437,8 +435,8 @@ export default function AppointmentsPage() {
               >
                 <div className="flex items-center gap-4">
                   <span className="w-28 font-mono font-semibold text-forest">
-                    {new Date(apt.startsAt).toISOString().slice(11, 16)} –{' '}
-                    {new Date(apt.endsAt).toISOString().slice(11, 16)}
+                    {formatTimeDhaka(apt.startsAt)} –{' '}
+                    {formatTimeDhaka(apt.endsAt)}
                   </span>
                   <div>
                     <p className="font-medium text-ink">

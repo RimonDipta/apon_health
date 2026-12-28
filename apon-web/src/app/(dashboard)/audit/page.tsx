@@ -19,6 +19,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { apiClient } from '@/lib/api-client';
+import { formatDateTimeDhaka } from '@/lib/date';
 
 interface AuditRecord {
   id: string;
@@ -89,7 +90,7 @@ export default function AuditPage() {
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead>Timestamp (UTC)</TableHead>
+                  <TableHead>Timestamp (Dhaka)</TableHead>
                   <TableHead>Actor</TableHead>
                   <TableHead>Action</TableHead>
                   <TableHead>Entity</TableHead>
@@ -101,10 +102,7 @@ export default function AuditPage() {
                 {data.items.map((row) => (
                   <TableRow key={row.id}>
                     <TableCell className="whitespace-nowrap font-mono text-[11px] text-ink-secondary">
-                      {new Date(row.createdAt)
-                        .toISOString()
-                        .slice(0, 19)
-                        .replace('T', ' ')}
+                      {formatDateTimeDhaka(row.createdAt)}
                     </TableCell>
                     <TableCell>
                       <span className="font-medium text-ink">
