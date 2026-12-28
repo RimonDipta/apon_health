@@ -171,35 +171,41 @@ export default function BillingPage() {
           <p className="text-[11px] font-medium text-ink-secondary">
             Total Billed (Loaded)
           </p>
-          <p className="mt-1 font-mono text-xl font-semibold text-ink">
+          <p className="mt-1 text-xl font-semibold tabular-nums text-ink">
             BDT{' '}
             {(
               (invoices ?? []).reduce(
                 (acc, inv) => acc + Math.round(Number(inv.totalAmount) * 100),
                 0,
               ) / 100
-            ).toFixed(2)}
+            ).toLocaleString('en-US', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}
           </p>
         </div>
         <div className="p-4">
           <p className="text-[11px] font-medium text-ink-secondary">
             Collected Paid
           </p>
-          <p className="mt-1 font-mono text-xl font-semibold text-forest">
+          <p className="mt-1 text-xl font-semibold tabular-nums text-forest">
             BDT{' '}
             {(
               (invoices ?? []).reduce(
                 (acc, inv) => acc + Math.round(Number(inv.paidAmount) * 100),
                 0,
               ) / 100
-            ).toFixed(2)}
+            ).toLocaleString('en-US', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}
           </p>
         </div>
         <div className="p-4">
           <p className="text-[11px] font-medium text-ink-secondary">
             Outstanding Balance
           </p>
-          <p className="mt-1 font-mono text-xl font-semibold text-ink">
+          <p className="mt-1 text-xl font-semibold tabular-nums text-ink">
             BDT{' '}
             {(
               (invoices ?? []).reduce(
@@ -212,7 +218,10 @@ export default function BillingPage() {
                   ),
                 0,
               ) / 100
-            ).toFixed(2)}
+            ).toLocaleString('en-US', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}
           </p>
         </div>
       </div>

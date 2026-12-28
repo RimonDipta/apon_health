@@ -3,16 +3,10 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useState } from 'react';
+import { CalendarClock, ListOrdered, RefreshCw } from 'lucide-react';
 import {
-  ArrowRight,
-  CalendarClock,
-  FlaskConical,
-  ListOrdered,
-  RefreshCw,
-} from 'lucide-react';
-import {
-  Area,
-  AreaChart,
+  Bar,
+  BarChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -75,6 +69,14 @@ interface QueueSummary {
   patient: { fullName: string };
 }
 
+function formatBdt(value: string | number | undefined): string {
+  const num = Number(value ?? 0);
+  return `BDT ${num.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
 export default function DashboardOverviewPage() {
   const { user } = useAuth();
   const { selectedBranchId } = useBranchFilter();
@@ -130,6 +132,9 @@ export default function DashboardOverviewPage() {
       }))
     : [];
 
+  const waitingCount = analytics?.summary.waitingPatients ?? 0;
+  const pendingReportsCount = analytics?.summary.pendingReports ?? 0;
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -178,10 +183,9 @@ export default function DashboardOverviewPage() {
         }
       />
 
-      {/* Stripe-inspired Split Hero Summary Panel */}
       {canViewAnalytics && (
         <section className="grid divide-y divide-border-subtle overflow-hidden rounded-md border border-border-subtle bg-surface lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-          <div className="p-5 lg:col-span-8">
+          <div className="flex flex-col justify-between p-5 lg:col-span-8">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <p className="text-xs font-medium text-ink-secondary">
@@ -190,57 +194,71 @@ export default function DashboardOverviewPage() {
                 {analyticsLoading ? (
                   <Skeleton className="mt-2 h-8 w-40" />
                 ) : (
-                  <p className="mt-1 font-mono text-[28px] font-semibold tracking-tight text-ink">
-                    BDT {analytics?.summary.collectedPaymentsBdt ?? '0.00'}
+                  <p className="mt-1 text-[28px] font-semibold tracking-tight tabular-nums text-ink">
+                    {formatBdt(analytics?.summary.collectedPaymentsBdt)}
                   </p>
                 )}
               </div>
               <div className="flex items-center gap-6 text-xs">
                 <div>
                   <p className="text-ink-secondary">Appointments</p>
-                  <p className="mt-0.5 font-mono text-base font-semibold text-ink">
+                  <p className="mt-0.5 text-base font-semibold tabular-nums text-ink">
                     {analytics?.summary.appointmentsInPeriod ?? 0}
                   </p>
                 </div>
                 <div>
                   <p className="text-ink-secondary">Completion</p>
-                  <p className="mt-0.5 font-mono text-base font-semibold text-forest">
+                  <p className="mt-0.5 text-base font-semibold tabular-nums text-forest">
                     {analytics?.rates.completionRatePct ?? 0}%
                   </p>
                 </div>
                 <div>
                   <p className="text-ink-secondary">Patients</p>
-                  <p className="mt-0.5 font-mono text-base font-semibold text-ink">
+                  <p className="mt-0.5 text-base font-semibold tabular-nums text-ink">
                     {analytics?.summary.totalPatients ?? 0}
                   </p>
                 </div>
               </div>
             </div>
 
-            <div className="mt-4 h-28 w-full">
+            <div className="mt-5">
               {breakdownChartData.length === 0 ? (
-                <div className="flex h-full items-center justify-center rounded-sm bg-canvas text-xs text-ink-secondary">
-                  No appointment status distribution in selected period.
+                <p className="rounded-sm bg-canvas px-3 py-2.5 text-xs text-ink-secondary">
+                  No appointment activity recorded in the selected period.
+                </p>
+              ) : breakdownChartData.length === 1 ? (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-ink-secondary">
+                      Appointment Status Breakdown
+                    </span>
+                    <span className="tabular-nums text-ink">
+                      {breakdownChartData[0]?.count} {breakdownChartData[0]?.status}
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                    <div className="h-full w-full rounded-full bg-forest" />
+                  </div>
                 </div>
               ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={breakdownChartData}>
-                    <XAxis
-                      dataKey="status"
-                      tick={{ fontSize: 10, fill: '#747D76' }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <Tooltip />
-                    <Area
-                      type="monotone"
-                      dataKey="count"
-                      stroke="#245C48"
-                      strokeWidth={1.75}
-                      fill="#E5EEE7"
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
+                <div className="h-28 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={breakdownChartData}>
+                      <XAxis
+                        dataKey="status"
+                        tick={{ fontSize: 10, fill: '#747D76' }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip />
+                      <Bar
+                        dataKey="count"
+                        fill="#245C48"
+                        radius={[3, 3, 0, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
               )}
             </div>
           </div>
@@ -251,15 +269,15 @@ export default function DashboardOverviewPage() {
                 <p className="text-xs font-medium text-ink-secondary">
                   Outstanding Balances
                 </p>
-                <p className="mt-1 font-mono text-xl font-semibold text-ink">
-                  BDT {analytics?.summary.outstandingBalancesBdt ?? '0.00'}
+                <p className="mt-1 text-xl font-semibold tabular-nums text-ink">
+                  {formatBdt(analytics?.summary.outstandingBalancesBdt)}
                 </p>
               </div>
               <Link
                 href="/billing"
                 className="text-xs font-medium text-forest hover:underline"
               >
-                View
+                View ledger
               </Link>
             </div>
             <div className="flex items-center justify-between p-5">
@@ -267,23 +285,23 @@ export default function DashboardOverviewPage() {
                 <p className="text-xs font-medium text-ink-secondary">
                   Waiting Queue & Lab
                 </p>
-                <p className="mt-1 font-mono text-xl font-semibold text-ink">
-                  {analytics?.summary.waitingPatients ?? 0} waiting ·{' '}
-                  {analytics?.summary.pendingReports ?? 0} reports
+                <p className="mt-1 text-lg font-semibold tabular-nums text-ink">
+                  {waitingCount} waiting · {pendingReportsCount}{' '}
+                  {pendingReportsCount === 1 ? 'report' : 'reports'}
                 </p>
               </div>
               <Link
                 href="/queue"
                 className="text-xs font-medium text-forest hover:underline"
               >
-                Console
+                Open console
               </Link>
             </div>
           </div>
         </section>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid items-start gap-6 lg:grid-cols-12">
         <section className="rounded-md border border-border-subtle bg-surface lg:col-span-8">
           <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
             <h2 className="text-[15px] font-semibold text-ink">
@@ -291,9 +309,9 @@ export default function DashboardOverviewPage() {
             </h2>
             <Link
               href="/appointments"
-              className="inline-flex items-center gap-1 text-xs font-medium text-forest hover:underline"
+              className="text-xs font-medium text-forest hover:underline"
             >
-              Open schedule <ArrowRight className="h-3.5 w-3.5" />
+              Open schedule
             </Link>
           </div>
           {appointmentsLoading ? (
@@ -370,9 +388,9 @@ export default function DashboardOverviewPage() {
               </h2>
               <Link
                 href="/queue"
-                className="inline-flex items-center gap-1 text-xs font-medium text-forest hover:underline"
+                className="text-xs font-medium text-forest hover:underline"
               >
-                Console <ArrowRight className="h-3.5 w-3.5" />
+                Open console
               </Link>
             </div>
             {queueLoading ? (
@@ -414,31 +432,28 @@ export default function DashboardOverviewPage() {
             )}
           </section>
 
-          <section className="rounded-md border border-border-subtle bg-surface p-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FlaskConical className="h-4 w-4 text-forest" />
-                <h2 className="text-[14px] font-semibold text-ink">
-                  Diagnostic Pipeline
-                </h2>
-              </div>
+          <section className="rounded-md border border-border-subtle bg-surface">
+            <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
+              <h2 className="text-[15px] font-semibold text-ink">
+                Diagnostic Pipeline
+              </h2>
               <Link
                 href="/diagnostics"
                 className="text-xs font-medium text-forest hover:underline"
               >
-                Open Lab
+                Open lab
               </Link>
             </div>
-            <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-border-subtle pt-3 text-xs">
+            <dl className="grid grid-cols-2 gap-3 p-4 text-xs">
               <div>
                 <dt className="text-ink-secondary">Orders (Period)</dt>
-                <dd className="mt-0.5 font-mono text-base font-semibold text-ink">
+                <dd className="mt-0.5 text-base font-semibold tabular-nums text-ink">
                   {analytics?.summary.diagnosticOrders ?? '—'}
                 </dd>
               </div>
               <div>
                 <dt className="text-ink-secondary">Pending Reports</dt>
-                <dd className="mt-0.5 font-mono text-base font-semibold text-ink">
+                <dd className="mt-0.5 text-base font-semibold tabular-nums text-ink">
                   {analytics?.summary.pendingReports ?? '—'}
                 </dd>
               </div>

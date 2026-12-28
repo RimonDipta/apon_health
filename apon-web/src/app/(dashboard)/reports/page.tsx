@@ -89,7 +89,7 @@ export default function ReportsPage() {
             <p className="text-[11px] font-medium text-ink-secondary">
               Completion Rate
             </p>
-            <p className="mt-1 font-mono text-xl font-semibold text-forest">
+            <p className="mt-1 text-xl font-semibold tabular-nums text-forest">
               {data.rates.completionRatePct}%
             </p>
           </div>
@@ -97,7 +97,7 @@ export default function ReportsPage() {
             <p className="text-[11px] font-medium text-ink-secondary">
               Cancellation Rate
             </p>
-            <p className="mt-1 font-mono text-xl font-semibold text-ink">
+            <p className="mt-1 text-xl font-semibold tabular-nums text-ink">
               {data.rates.cancellationRatePct}%
             </p>
           </div>
@@ -105,7 +105,7 @@ export default function ReportsPage() {
             <p className="text-[11px] font-medium text-ink-secondary">
               No-Show Rate
             </p>
-            <p className="mt-1 font-mono text-xl font-semibold text-ink">
+            <p className="mt-1 text-xl font-semibold tabular-nums text-ink">
               {data.rates.noShowRatePct}%
             </p>
           </div>
@@ -113,8 +113,12 @@ export default function ReportsPage() {
             <p className="text-[11px] font-medium text-ink-secondary">
               Collected ({data.period.range})
             </p>
-            <p className="mt-1 font-mono text-xl font-semibold text-ink">
-              BDT {data.summary.collectedPaymentsBdt}
+            <p className="mt-1 text-xl font-semibold tabular-nums text-ink">
+              BDT{' '}
+              {Number(data.summary.collectedPaymentsBdt).toLocaleString(
+                'en-US',
+                { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+              )}
             </p>
           </div>
         </section>

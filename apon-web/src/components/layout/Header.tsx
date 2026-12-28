@@ -6,10 +6,9 @@ import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { Bell, Building2, ChevronRight, LogOut, Menu } from 'lucide-react';
 import { useBranchFilter } from '@/components/providers/BranchProvider';
-import { Badge } from '@/components/ui/badge';
 import { NAVIGATION_ITEMS, SECTION_LABELS } from '@/config/navigation';
 import { apiClient } from '@/lib/api-client';
-import { ROLE_LABELS, type UserProfile } from '@/types/auth';
+import type { UserProfile } from '@/types/auth';
 
 interface HeaderProps {
   user: UserProfile;
@@ -35,7 +34,6 @@ export function Header({
 }: HeaderProps) {
   const pathname = usePathname();
   const [notifOpen, setNotifOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
   const queryClient = useQueryClient();
   const { branches, selectedBranchId, setSelectedBranchId, activeBranch } =
     useBranchFilter();
@@ -97,7 +95,7 @@ export function Header({
         </nav>
       </div>
 
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2">
         <div className="flex items-center gap-1.5 rounded-md border border-border-subtle bg-canvas px-2.5 py-1 text-xs">
           <Building2 className="h-3.5 w-3.5 shrink-0 text-forest" />
           {showBranchSelector ? (
@@ -126,10 +124,7 @@ export function Header({
         <div className="relative">
           <button
             type="button"
-            onClick={() => {
-              setProfileOpen(false);
-              setNotifOpen((v) => !v);
-            }}
+            onClick={() => setNotifOpen((v) => !v)}
             className="relative rounded-md border border-border-subtle bg-surface p-1.5 text-ink-secondary hover:bg-muted hover:text-ink"
             aria-label="Notifications"
           >
@@ -178,41 +173,16 @@ export function Header({
           )}
         </div>
 
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => {
-              setNotifOpen(false);
-              setProfileOpen((v) => !v);
-            }}
-            className="flex items-center gap-2 rounded-md border border-border-subtle bg-surface px-2.5 py-1 text-xs hover:bg-muted"
-          >
-            <span className="hidden font-medium text-ink sm:inline">
-              {user.fullName}
-            </span>
-            <Badge variant="sage">{ROLE_LABELS[user.role]}</Badge>
-          </button>
-
-          {profileOpen && (
-            <div className="absolute right-0 top-10 z-50 w-56 rounded-md border border-border-subtle bg-surface p-2 shadow-sm">
-              <div className="border-b border-border-subtle px-2 py-1.5">
-                <p className="text-xs font-medium text-ink">{user.fullName}</p>
-                <p className="truncate font-mono text-[11px] text-ink-secondary">
-                  {user.email}
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={isLoggingOut}
-                onClick={onLogout}
-                className="mt-1 flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-ink-secondary hover:bg-muted hover:text-ink"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>{isLoggingOut ? 'Signing out...' : 'Sign out'}</span>
-              </button>
-            </div>
-          )}
-        </div>
+        <button
+          type="button"
+          disabled={isLoggingOut}
+          onClick={onLogout}
+          title="Sign out"
+          className="rounded-md border border-border-subtle bg-surface p-1.5 text-ink-secondary hover:bg-muted hover:text-ink lg:hidden"
+          aria-label="Sign out"
+        >
+          <LogOut className="h-4 w-4" />
+        </button>
       </div>
     </header>
   );
