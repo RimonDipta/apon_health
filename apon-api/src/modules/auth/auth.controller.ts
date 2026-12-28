@@ -32,7 +32,7 @@ function setSessionCookies(
   res: Response,
   accessToken: string,
   refreshToken: string,
-): void {
+): string {
   const accessMaxAgeMs = parseDurationToMs(
     env.JWT_ACCESS_EXPIRES_IN,
     15 * 60 * 1000,
@@ -58,6 +58,8 @@ function setSessionCookies(
     csrfToken,
     buildCsrfCookieOptions(refreshMaxAgeMs),
   );
+
+  return csrfToken;
 }
 
 function clearSessionCookies(res: Response): void {
@@ -73,12 +75,17 @@ export async function loginController(
   const { email, password } = req.body as LoginInput;
   const result = await loginWithEmail(email, password, getRequestContext(req));
 
-  setSessionCookies(res, result.accessToken, result.refreshToken);
+  const csrfToken = setSessionCookies(
+    res,
+    result.accessToken,
+    result.refreshToken,
+  );
 
   res.status(200).json({
     success: true,
     data: {
       user: result.user,
+      csrfToken,
     },
   });
 }
@@ -96,12 +103,17 @@ export async function refreshController(
       rawRefreshToken,
       getRequestContext(req),
     );
-    setSessionCookies(res, result.accessToken, result.refreshToken);
+    const csrfToken = setSessionCookies(
+      res,
+      result.accessToken,
+      result.refreshToken,
+    );
 
     res.status(200).json({
       success: true,
       data: {
         user: result.user,
+        csrfToken,
       },
     });
   } catch (error) {
