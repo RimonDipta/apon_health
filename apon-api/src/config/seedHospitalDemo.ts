@@ -31,8 +31,10 @@ function addMinutes(date: Date, minutes: number): Date {
  */
 export async function ensureHospitalDemoData(): Promise<void> {
   const existingDoctors = await prisma.doctor.count();
-  const existingAppointments = await prisma.appointment.count();
-  if (existingDoctors >= 5 && existingAppointments >= 25) {
+  const existingEarlyDec = await prisma.appointment.count({
+    where: { startsAt: { lt: new Date('2026-12-26T00:00:00+06:00') } },
+  });
+  if (existingDoctors >= 5 && existingEarlyDec >= 6) {
     return;
   }
 
@@ -317,12 +319,21 @@ export async function ensureHospitalDemoData(): Promise<void> {
     status: AppointmentStatus;
     reason: string;
   }> = [
-    // Past days (Dec 26 - Dec 27)
+    // Past days (Dec 23 - Dec 27) to populate full 7-day Clinical Activity graph
+    { no: 'APT-DHK-N-20261223-001', date: '2026-12-23', hour: 9, minute: 30, doctorIdx: 4, patientIdx: 1, branchId: branchNorth.id, status: AppointmentStatus.COMPLETED, reason: 'Dermatology consultation' },
+    { no: 'APT-DHK-N-20261223-002', date: '2026-12-23', hour: 10, minute: 30, doctorIdx: 1, patientIdx: 6, branchId: branchNorth.id, status: AppointmentStatus.COMPLETED, reason: 'Hypertension checkup' },
+    { no: 'APT-DHK-N-20261224-001', date: '2026-12-24', hour: 9, minute: 15, doctorIdx: 0, patientIdx: 3, branchId: branchNorth.id, status: AppointmentStatus.COMPLETED, reason: 'Diabetes screening' },
+    { no: 'APT-DHK-N-20261224-002', date: '2026-12-24', hour: 15, minute: 30, doctorIdx: 2, patientIdx: 7, branchId: branchNorth.id, status: AppointmentStatus.COMPLETED, reason: 'Pediatric wellness check' },
+    { no: 'APT-DHK-N-20261224-003', date: '2026-12-24', hour: 11, minute: 0, doctorIdx: 3, patientIdx: 8, branchId: branchSouth.id, status: AppointmentStatus.CANCELLED, reason: 'Orthopedic follow-up' },
+    { no: 'APT-DHK-N-20261225-001', date: '2026-12-25', hour: 10, minute: 30, doctorIdx: 3, patientIdx: 9, branchId: branchSouth.id, status: AppointmentStatus.COMPLETED, reason: 'Joint pain consult' },
+    { no: 'APT-DHK-N-20261225-002', date: '2026-12-25', hour: 16, minute: 15, doctorIdx: 1, patientIdx: 10, branchId: branchNorth.id, status: AppointmentStatus.COMPLETED, reason: 'Cardiac evaluation' },
     { no: 'APT-DHK-N-20261226-001', date: '2026-12-26', hour: 10, minute: 0, doctorIdx: 0, patientIdx: 6, branchId: branchNorth.id, status: AppointmentStatus.COMPLETED, reason: 'Hypertension review' },
     { no: 'APT-DHK-N-20261226-002', date: '2026-12-26', hour: 15, minute: 30, doctorIdx: 4, patientIdx: 7, branchId: branchNorth.id, status: AppointmentStatus.COMPLETED, reason: 'Skin rash evaluation' },
+    { no: 'APT-DHK-N-20261226-003', date: '2026-12-26', hour: 11, minute: 30, doctorIdx: 0, patientIdx: 2, branchId: branchNorth.id, status: AppointmentStatus.COMPLETED, reason: 'General checkup' },
     { no: 'APT-DHK-N-20261227-001', date: '2026-12-27', hour: 10, minute: 15, doctorIdx: 1, patientIdx: 8, branchId: branchNorth.id, status: AppointmentStatus.COMPLETED, reason: 'Chest tightness & ECG review' },
     { no: 'APT-DHK-N-20261227-002', date: '2026-12-27', hour: 9, minute: 30, doctorIdx: 2, patientIdx: 11, branchId: branchNorth.id, status: AppointmentStatus.NO_SHOW, reason: 'Pediatric immunization consult' },
     { no: 'APT-DHK-N-20261227-003', date: '2026-12-27', hour: 15, minute: 15, doctorIdx: 4, patientIdx: 9, branchId: branchNorth.id, status: AppointmentStatus.CANCELLED, reason: 'Allergy follow-up' },
+    { no: 'APT-DHK-N-20261227-004', date: '2026-12-27', hour: 11, minute: 0, doctorIdx: 1, patientIdx: 4, branchId: branchNorth.id, status: AppointmentStatus.COMPLETED, reason: 'Lipid review' },
 
     // Today (Dec 29 - Tuesday)
     { no: 'APT-DHK-N-20261229-001', date: '2026-12-29', hour: 9, minute: 15, doctorIdx: 0, patientIdx: 3, branchId: branchNorth.id, status: AppointmentStatus.COMPLETED, reason: 'Diabetes & HbA1c review' },
@@ -433,8 +444,52 @@ export async function ensureHospitalDemoData(): Promise<void> {
     });
   }
 
-  // Diagnostic Orders across all pipeline stages
+  // Diagnostic Orders across all pipeline stages (Dec 23 - Dec 29)
   const orderSpecs = [
+    {
+      orderNo: 'LAB-DHK-N-20261223-001',
+      patientIdx: 6,
+      doctorIdx: 1,
+      status: DiagnosticOrderStatus.RELEASED,
+      sampleStatus: SampleStatus.PROCESSED,
+      testIdx: 5,
+      createdAt: new Date('2026-12-23T05:00:00Z'),
+      result: 'Normal resting ECG',
+      released: true,
+    },
+    {
+      orderNo: 'LAB-DHK-N-20261224-001',
+      patientIdx: 3,
+      doctorIdx: 0,
+      status: DiagnosticOrderStatus.RELEASED,
+      sampleStatus: SampleStatus.PROCESSED,
+      testIdx: 2,
+      createdAt: new Date('2026-12-24T04:00:00Z'),
+      result: 'HbA1c: 6.1% (Good control)',
+      released: true,
+    },
+    {
+      orderNo: 'LAB-DHK-N-20261225-001',
+      patientIdx: 10,
+      doctorIdx: 1,
+      status: DiagnosticOrderStatus.RELEASED,
+      sampleStatus: SampleStatus.PROCESSED,
+      testIdx: 1,
+      createdAt: new Date('2026-12-25T10:30:00Z'),
+      result: 'Total Cholesterol 182 mg/dL, LDL 108 mg/dL',
+      released: true,
+    },
+    {
+      orderNo: 'LAB-DHK-N-20261225-002',
+      patientIdx: 9,
+      doctorIdx: 3,
+      status: DiagnosticOrderStatus.RELEASED,
+      sampleStatus: SampleStatus.PROCESSED,
+      testIdx: 0,
+      createdAt: new Date('2026-12-25T05:15:00Z'),
+      result: 'CBC within normal limits',
+      released: true,
+    },
     {
       orderNo: 'LAB-DHK-N-20261226-001',
       patientIdx: 6,
@@ -525,8 +580,38 @@ export async function ensureHospitalDemoData(): Promise<void> {
     });
   }
 
-  // Invoices & Payments across Paid, Partially Paid, and Issued
+  // Invoices & Payments across Paid, Partially Paid, and Issued (Dec 23 - Dec 29)
   const invoiceSpecs = [
+    {
+      invoiceNo: 'INV-DHK-N-20261223-001',
+      patientIdx: 6,
+      total: '2100.00',
+      paid: '2100.00',
+      status: InvoiceStatus.PAID,
+      method: PaymentMethod.CASH,
+      issuedAt: new Date('2026-12-23T05:10:00Z'),
+      desc: 'Cardiology Consult + 12-Lead ECG',
+    },
+    {
+      invoiceNo: 'INV-DHK-N-20261224-001',
+      patientIdx: 3,
+      total: '2000.00',
+      paid: '2000.00',
+      status: InvoiceStatus.PAID,
+      method: PaymentMethod.CARD,
+      issuedAt: new Date('2026-12-24T04:15:00Z'),
+      desc: 'Internal Medicine Consult + HbA1c',
+    },
+    {
+      invoiceNo: 'INV-DHK-N-20261225-001',
+      patientIdx: 10,
+      total: '2450.00',
+      paid: '2450.00',
+      status: InvoiceStatus.PAID,
+      method: PaymentMethod.MOBILE_BANKING,
+      issuedAt: new Date('2026-12-25T10:45:00Z'),
+      desc: 'Cardiology Consult + Fasting Lipid Profile',
+    },
     {
       invoiceNo: 'INV-DHK-N-20261226-001',
       patientIdx: 6,
