@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { useState } from 'react';
-import { CreditCard, Printer, RotateCcw } from 'lucide-react';
+import { CreditCard, Plus, Printer, RotateCcw } from 'lucide-react';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useBranchFilter } from '@/components/providers/BranchProvider';
 import { Badge } from '@/components/ui/badge';
@@ -69,6 +69,12 @@ export default function BillingPage() {
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
 
+  const [createOpen, setCreateOpen] = useState(false);
+  const [invPatientId, setInvPatientId] = useState('');
+  const [invItemType, setInvItemType] = useState<'CONSULTATION' | 'DIAGNOSTIC' | 'SERVICE'>('CONSULTATION');
+  const [invDescription, setInvDescription] = useState('');
+  const [invUnitPrice, setInvUnitPrice] = useState('1200');
+
   const canCollect =
     user?.role === 'SUPER_ADMIN' ||
     user?.role === 'BRANCH_ADMIN' ||
@@ -90,6 +96,50 @@ export default function BillingPage() {
         },
       });
       return res.data.data.invoices;
+    },
+  });
+
+  const { data: patients } = useQuery({
+    queryKey: ['billing-patients'],
+    enabled: createOpen,
+    queryFn: async () => {
+      const res = await apiClient.get<{
+        success: boolean;
+        data: { items: Array<{ id: string; mrn: string; fullName: string }> };
+      }>('/patients', { params: { limit: 50 } });
+      return res.data.data.items;
+    },
+  });
+
+  const createInvoiceMutation = useMutation({
+    mutationFn: async () => {
+      return apiClient.post('/billing/invoices', {
+        branchId: selectedBranchId || user?.primaryBranch?.id,
+        patientId: invPatientId,
+        items: [
+          {
+            itemType: invItemType,
+            description: invDescription,
+            quantity: 1,
+            unitPrice: Number(invUnitPrice),
+          },
+        ],
+      });
+    },
+    onSuccess: () => {
+      setCreateOpen(false);
+      setInvPatientId('');
+      setInvDescription('');
+      toast({ variant: 'success', title: 'Invoice created' });
+      void queryClient.invalidateQueries({ queryKey: ['invoices'] });
+    },
+    onError: (err) => {
+      if (axios.isAxiosError(err)) {
+        const msg =
+          (err.response?.data as { error?: { message?: string } } | undefined)
+            ?.error?.message ?? 'Failed to create invoice';
+        toast({ variant: 'error', title: msg });
+      }
     },
   });
 
@@ -154,19 +204,26 @@ export default function BillingPage() {
         title="Billing & Payments"
         description="Server-calculated BDT invoices, idempotent partial payments, and auditable refunds."
         actions={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => window.print()}
-            className="print:hidden"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            Print Ledger
-          </Button>
+          <div className="flex items-center gap-2 print:hidden">
+            {canCollect && (
+              <Button size="sm" onClick={() => setCreateOpen(true)}>
+                <Plus className="h-3.5 w-3.5" />
+                Create Invoice
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => window.print()}
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Print Ledger
+            </Button>
+          </div>
         }
       />
 
-      <div className="grid grid-cols-1 divide-y divide-border-subtle rounded-md border border-border-subtle bg-surface sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+      <div className="grid grid-cols-1 divide-y divide-border-subtle rounded-2xl border border-border-subtle bg-surface sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <div className="p-4">
           <p className="text-[11px] font-medium text-ink-secondary">
             Total Billed (Loaded)
@@ -463,6 +520,91 @@ export default function BillingPage() {
                 onClick={() => void refundMutation.mutateAsync()}
               >
                 Confirm Refund
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create Invoice</DialogTitle>
+            <DialogDescription>
+              Issue a BDT invoice for consultation, diagnostic, or clinical services.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="inv-patient">Patient</Label>
+              <Select
+                id="inv-patient"
+                value={invPatientId}
+                onChange={(e) => setInvPatientId(e.target.value)}
+              >
+                <option value="">Select patient...</option>
+                {(patients ?? []).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.fullName} ({p.mrn})
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="inv-type">Item Type</Label>
+                <Select
+                  id="inv-type"
+                  value={invItemType}
+                  onChange={(e) =>
+                    setInvItemType(
+                      e.target.value as
+                        | 'CONSULTATION'
+                        | 'DIAGNOSTIC'
+                        | 'SERVICE',
+                    )
+                  }
+                >
+                  <option value="CONSULTATION">Consultation</option>
+                  <option value="DIAGNOSTIC">Diagnostic</option>
+                  <option value="SERVICE">Service</option>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="inv-price">Unit Price (BDT)</Label>
+                <Input
+                  id="inv-price"
+                  type="number"
+                  step="0.01"
+                  value={invUnitPrice}
+                  onChange={(e) => setInvUnitPrice(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="inv-desc">Description</Label>
+              <Input
+                id="inv-desc"
+                value={invDescription}
+                onChange={(e) => setInvDescription(e.target.value)}
+                placeholder="e.g. Cardiology Consultation - Dr. Tanvir Ahmed"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={() => setCreateOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                disabled={
+                  !invPatientId ||
+                  invDescription.trim().length < 2 ||
+                  createInvoiceMutation.isPending
+                }
+                onClick={() => void createInvoiceMutation.mutateAsync()}
+              >
+                {createInvoiceMutation.isPending
+                  ? 'Creating...'
+                  : 'Create Invoice'}
               </Button>
             </div>
           </div>

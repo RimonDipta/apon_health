@@ -136,7 +136,7 @@ apiClient.interceptors.response.use(
           typeof window !== 'undefined' &&
           !window.location.pathname.startsWith('/login')
         ) {
-          window.location.assign('/login?reason=session_expired');
+          window.dispatchEvent(new CustomEvent('apon:session-expired'));
         }
       }
     }

@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { apiClient } from '@/lib/api-client';
 import type { UserProfile } from '@/types/auth';
 
@@ -50,6 +50,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     retry: false,
     staleTime: 60_000,
   });
+
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      queryClient.setQueryData(AUTH_QUERY_KEY, null);
+      queryClient.clear();
+      router.replace('/login?reason=session_expired');
+    };
+    window.addEventListener('apon:session-expired', handleSessionExpired);
+    return () => {
+      window.removeEventListener('apon:session-expired', handleSessionExpired);
+    };
+  }, [queryClient, router]);
 
   const loginMutation = useMutation({
     mutationFn: async (credentials: LoginCredentials) => {

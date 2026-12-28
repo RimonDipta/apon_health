@@ -25,3 +25,5 @@ services:
         value: "none"
       - key: COOKIE_DOMAIN
         sync: false
+      - key: AUTO_SEED_DEMO
+        value: "true"

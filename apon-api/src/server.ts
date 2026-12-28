@@ -55,7 +55,7 @@ server.listen(env.PORT, () => {
     { port: env.PORT, environment: env.NODE_ENV },
     `${env.APP_NAME} listening on port ${env.PORT}`,
   );
-  if (env.NODE_ENV !== 'test') {
+  if (env.AUTO_SEED_DEMO && env.NODE_ENV !== 'test') {
     void ensureHospitalDemoData().catch((error: unknown) => {
       logger.error({ error }, 'Failed to bootstrap hospital demo data');
     });

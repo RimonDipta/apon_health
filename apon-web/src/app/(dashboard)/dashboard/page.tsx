@@ -221,9 +221,9 @@ export default function DashboardOverviewPage() {
     queryFn: async () => {
       const res = await apiClient.get<{
         success: boolean;
-        data: { items: InvoiceSummary[] };
+        data: { invoices: InvoiceSummary[] };
       }>('/billing/invoices', { params: { limit: 30, ...branchParam } });
-      return res.data.data.items;
+      return res.data.data.invoices;
     },
   });
 

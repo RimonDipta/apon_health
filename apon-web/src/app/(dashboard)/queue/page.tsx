@@ -8,13 +8,23 @@ import {
   RefreshCw,
   RotateCcw,
   SkipForward,
+  UserPlus,
 } from 'lucide-react';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useBranchFilter } from '@/components/providers/BranchProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
+import { Select } from '@/components/ui/select';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -58,8 +68,41 @@ export default function QueuePage() {
   const [displayMode, setDisplayMode] = useState<'workspace' | 'board'>(
     'workspace',
   );
+  const [walkInOpen, setWalkInOpen] = useState(false);
+  const [walkInPatientId, setWalkInPatientId] = useState('');
+  const [walkInDept, setWalkInDept] = useState('GENERAL');
 
   const branchId = selectedBranchId || user?.primaryBranch?.id;
+
+  const { data: patients } = useQuery({
+    queryKey: ['queue-patients'],
+    enabled: walkInOpen,
+    queryFn: async () => {
+      const res = await apiClient.get<{
+        success: boolean;
+        data: { items: Array<{ id: string; mrn: string; fullName: string }> };
+      }>('/patients', { params: { limit: 50 } });
+      return res.data.data.items;
+    },
+  });
+
+  const walkInMutation = useMutation({
+    mutationFn: () =>
+      apiClient.post('/queue/check-in', {
+        branchId,
+        patientId: walkInPatientId,
+        departmentCode: walkInDept,
+      }),
+    onSuccess: () => {
+      setWalkInOpen(false);
+      setWalkInPatientId('');
+      toast({ variant: 'success', title: 'Walk-in patient added to queue' });
+      void queryClient.invalidateQueries({ queryKey: ['queue'] });
+    },
+    onError: () => {
+      toast({ variant: 'error', title: 'Unable to check in patient' });
+    },
+  });
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['queue', branchId],
@@ -150,14 +193,24 @@ export default function QueuePage() {
               Refresh
             </Button>
             {user?.role !== 'PATIENT' && (
-              <Button
-                size="sm"
-                disabled={callNextMutation.isPending}
-                onClick={() => void callNextMutation.mutateAsync()}
-              >
-                <PhoneCall className="h-3.5 w-3.5" />
-                Call Next
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setWalkInOpen(true)}
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  Walk-In Check-In
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={callNextMutation.isPending}
+                  onClick={() => void callNextMutation.mutateAsync()}
+                >
+                  <PhoneCall className="h-3.5 w-3.5" />
+                  Call Next
+                </Button>
+              </>
             )}
           </>
         }
@@ -365,6 +418,59 @@ export default function QueuePage() {
           </Table>
         )}
       </div>
+
+      <Dialog open={walkInOpen} onOpenChange={setWalkInOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Walk-In Queue Check-In</DialogTitle>
+            <DialogDescription>
+              Issue an atomic daily serial token for a walk-in patient.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="walkin-patient">Patient</Label>
+              <Select
+                id="walkin-patient"
+                value={walkInPatientId}
+                onChange={(e) => setWalkInPatientId(e.target.value)}
+              >
+                <option value="">Select patient...</option>
+                {(patients ?? []).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.fullName} ({p.mrn})
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="walkin-dept">Department</Label>
+              <Select
+                id="walkin-dept"
+                value={walkInDept}
+                onChange={(e) => setWalkInDept(e.target.value)}
+              >
+                <option value="GENERAL">GENERAL</option>
+                <option value="MEDICINE">MEDICINE</option>
+                <option value="CARDIOLOGY">CARDIOLOGY</option>
+                <option value="PEDIATRICS">PEDIATRICS</option>
+                <option value="ORTHOPEDICS">ORTHOPEDICS</option>
+              </Select>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={() => setWalkInOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                disabled={!walkInPatientId || walkInMutation.isPending}
+                onClick={() => void walkInMutation.mutateAsync()}
+              >
+                {walkInMutation.isPending ? 'Issuing...' : 'Issue Token'}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

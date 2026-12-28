@@ -7,8 +7,10 @@ import { useState } from 'react';
 import {
   CalendarClock,
   CalendarPlus,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  UserCheck,
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '@/components/providers/AuthProvider';
@@ -215,6 +217,47 @@ export default function AppointmentsPage() {
     },
   });
 
+  const checkInMutation = useMutation({
+    mutationFn: async (apt: AppointmentRecord) => {
+      return apiClient.post('/queue/check-in', {
+        branchId: apt.branch.id,
+        patientId: apt.patient.id,
+        doctorId: apt.doctor.id,
+        appointmentId: apt.id,
+        departmentCode: 'GENERAL',
+      });
+    },
+    onSuccess: () => {
+      toast({
+        variant: 'success',
+        title: 'Checked into queue',
+        description: 'Queue serial token generated.',
+      });
+      void queryClient.invalidateQueries({ queryKey: ['appointments'] });
+      void queryClient.invalidateQueries({ queryKey: ['queue'] });
+    },
+    onError: (err) => {
+      if (axios.isAxiosError(err)) {
+        const msg =
+          (err.response?.data as { error?: { message?: string } } | undefined)
+            ?.error?.message ?? 'Check-in failed';
+        toast({ variant: 'error', title: msg });
+      }
+    },
+  });
+
+  const completeMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return apiClient.patch(`/appointments/${id}/status`, {
+        status: 'COMPLETED',
+      });
+    },
+    onSuccess: () => {
+      toast({ variant: 'success', title: 'Appointment marked completed' });
+      void queryClient.invalidateQueries({ queryKey: ['appointments'] });
+    },
+  });
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -402,18 +445,53 @@ export default function AppointmentsPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
-                      {['REQUESTED', 'SCHEDULED', 'CONFIRMED'].includes(
-                        apt.status,
-                      ) && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setCancelTarget(apt)}
-                        >
-                          <XCircle className="h-3.5 w-3.5 text-[#9B2C2C]" />
-                          Cancel
-                        </Button>
-                      )}
+                      <div className="flex items-center justify-end gap-1">
+                        {user?.role !== 'PATIENT' &&
+                          ['REQUESTED', 'SCHEDULED', 'CONFIRMED'].includes(
+                            apt.status,
+                          ) && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={checkInMutation.isPending}
+                              onClick={() => void checkInMutation.mutateAsync(apt)}
+                            >
+                              <UserCheck className="h-3.5 w-3.5 text-forest" />
+                              Check In
+                            </Button>
+                          )}
+                        {user?.role !== 'PATIENT' &&
+                          [
+                            'CONFIRMED',
+                            'CHECKED_IN',
+                            'WAITING',
+                            'IN_CONSULTATION',
+                          ].includes(apt.status) && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={completeMutation.isPending}
+                              onClick={() =>
+                                void completeMutation.mutateAsync(apt.id)
+                              }
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5 text-forest" />
+                              Complete
+                            </Button>
+                          )}
+                        {['REQUESTED', 'SCHEDULED', 'CONFIRMED'].includes(
+                          apt.status,
+                        ) && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setCancelTarget(apt)}
+                          >
+                            <XCircle className="h-3.5 w-3.5 text-[#9B2C2C]" />
+                            Cancel
+                          </Button>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
