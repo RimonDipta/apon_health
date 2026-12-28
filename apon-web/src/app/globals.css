@@ -3,14 +3,15 @@
 :root {
   --bg-canvas: #F7F8F5;
   --bg-surface: #FFFFFF;
-  --bg-muted: #EFF2ED;
+  --bg-muted: #F0F2EE;
   --text-primary: #202923;
   --text-secondary: #747D76;
   --accent-primary: #245C48;
-  --accent-primary-hover: #1D4A3A;
+  --accent-primary-hover: #1C4939;
   --accent-sage: #E5EEE7;
   --border-subtle: #E6E9E5;
   --status-success: #245C48;
+  --status-success-bg: #E5EEE7;
   --status-warning: #8A6116;
   --status-warning-bg: #FBF5E8;
   --status-danger: #9B2C2C;
@@ -40,6 +41,19 @@ body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -2,32 +2,43 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { X } from 'lucide-react';
+import { LogOut, X } from 'lucide-react';
 import {
   NAVIGATION_ITEMS,
   SECTION_LABELS,
-  type NavItem,
+  type NavSection,
 } from '@/config/navigation';
 import { cn } from '@/lib/utils';
-import type { UserRole } from '@/types/auth';
+import { ROLE_LABELS, type UserProfile } from '@/types/auth';
 
 interface SidebarProps {
-  role: UserRole;
+  user: UserProfile;
   isOpen: boolean;
   onClose: () => void;
+  onLogout: () => void;
 }
 
-const SECTIONS: NavItem['section'][] = [
-  'operations',
-  'clinical',
-  'administration',
+const SECTIONS: NavSection[] = [
+  'workspace',
+  'patient_operations',
+  'clinical_operations',
+  'finance',
+  'management',
 ];
 
-export function Sidebar({ role, isOpen, onClose }: SidebarProps) {
+export function Sidebar({ user, isOpen, onClose, onLogout }: SidebarProps) {
   const pathname = usePathname();
   const visibleItems = NAVIGATION_ITEMS.filter((item) =>
-    item.roles.includes(role),
+    item.roles.includes(user.role),
   );
+
+  const initials = user.fullName
+    .split(' ')
+    .map((p) => p[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
 
   return (
     <>
@@ -41,19 +52,36 @@ export function Sidebar({ role, isOpen, onClose }: SidebarProps) {
 
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-border-subtle bg-surface transition-transform duration-150 lg:static lg:translate-x-0',
+          'fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col border-r border-border-subtle bg-surface transition-transform duration-150 print:hidden lg:static lg:translate-x-0',
           isOpen ? 'translate-x-0' : '-translate-x-full',
         )}
         aria-label="Primary navigation"
       >
-        <div className="flex h-14 items-center justify-between border-b border-border-subtle px-5">
-          <Link href="/dashboard" className="flex items-baseline gap-2">
-            <span className="text-base font-semibold tracking-tight text-ink">
-              APON
+        <div className="flex h-13 items-center justify-between border-b border-border-subtle px-4">
+          <Link href="/dashboard" className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-forest text-white">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                className="h-4 w-4"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12 5V19M5 12H19"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
+              </svg>
             </span>
-            <span className="text-[11px] font-medium text-ink-secondary">
-              Healthcare Operations
-            </span>
+            <div className="leading-none">
+              <span className="block text-[14px] font-semibold tracking-tight text-ink">
+                APON Health
+              </span>
+              <span className="mt-0.5 block text-[10px] font-medium text-ink-secondary">
+                Clinical Operations
+              </span>
+            </div>
           </Link>
           <button
             type="button"
@@ -65,7 +93,7 @@ export function Sidebar({ role, isOpen, onClose }: SidebarProps) {
           </button>
         </div>
 
-        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+        <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3.5">
           {SECTIONS.map((section) => {
             const items = visibleItems.filter(
               (item) => item.section === section,
@@ -74,7 +102,7 @@ export function Sidebar({ role, isOpen, onClose }: SidebarProps) {
 
             return (
               <div key={section}>
-                <p className="mb-1.5 px-2.5 text-[11px] font-medium uppercase tracking-wider text-ink-secondary">
+                <p className="mb-1 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-ink-secondary/80">
                   {SECTION_LABELS[section]}
                 </p>
                 <ul className="space-y-0.5">
@@ -90,7 +118,7 @@ export function Sidebar({ role, isOpen, onClose }: SidebarProps) {
                           href={item.href}
                           onClick={onClose}
                           className={cn(
-                            'flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium transition-colors',
+                            'flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors',
                             isActive
                               ? 'bg-sage text-forest'
                               : 'text-ink-secondary hover:bg-muted hover:text-ink',
@@ -113,10 +141,31 @@ export function Sidebar({ role, isOpen, onClose }: SidebarProps) {
           })}
         </nav>
 
-        <div className="border-t border-border-subtle px-4 py-3">
-          <p className="font-mono text-[11px] text-ink-secondary">
-            v0.1.0 · Foundation
-          </p>
+        <div className="border-t border-border-subtle p-3">
+          <div className="flex items-center justify-between gap-2 rounded-md bg-canvas px-2.5 py-2">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sage font-mono text-[11px] font-semibold text-forest">
+                {initials}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-medium text-ink">
+                  {user.fullName}
+                </p>
+                <p className="truncate text-[10px] text-ink-secondary">
+                  {ROLE_LABELS[user.role]}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onLogout}
+              title="Sign out"
+              className="rounded-sm p-1 text-ink-secondary hover:bg-muted hover:text-ink"
+              aria-label="Sign out"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </aside>
     </>

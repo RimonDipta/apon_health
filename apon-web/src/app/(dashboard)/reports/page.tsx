@@ -11,11 +11,25 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { BarChart3 } from 'lucide-react';
+import { useBranchFilter } from '@/components/providers/BranchProvider';
+import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
+import { TableSkeleton } from '@/components/ui/skeleton';
+import { Tabs } from '@/components/ui/tabs';
 import { apiClient } from '@/lib/api-client';
 
 interface AnalyticsOverview {
-  period: { range: string; fromDate: string; toDate: string };
+  period: { range: string; fromDate: string; toDate: string; timezone: string };
+  summary: {
+    totalPatients: number;
+    appointmentsInPeriod: number;
+    completedConsultations: number;
+    diagnosticOrders: number;
+    collectedPaymentsBdt: string;
+    outstandingBalancesBdt: string;
+  };
   appointmentBreakdown: Record<string, number>;
   rates: {
     completionRatePct: number;
@@ -25,15 +39,21 @@ interface AnalyticsOverview {
 }
 
 export default function ReportsPage() {
+  const { selectedBranchId } = useBranchFilter();
   const [range, setRange] = useState<'today' | '7d' | '30d'>('30d');
 
   const { data, isLoading } = useQuery({
-    queryKey: ['analytics-reports', range],
+    queryKey: ['analytics-reports', range, selectedBranchId],
     queryFn: async () => {
       const res = await apiClient.get<{
         success: boolean;
         data: AnalyticsOverview;
-      }>('/analytics/overview', { params: { range } });
+      }>('/analytics/overview', {
+        params: {
+          range,
+          ...(selectedBranchId ? { branchId: selectedBranchId } : {}),
+        },
+      });
       return res.data.data;
     },
   });
@@ -47,68 +67,98 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-ink">
-            Operational Analytics
-          </h1>
-          <p className="mt-0.5 text-sm text-ink-secondary">
-            Server-aggregated appointment status distribution and rates.
-          </p>
-        </div>
+      <PageHeader
+        title="Operational Analytics"
+        description="Server-aggregated appointment throughput, completion rates, and BDT collections."
+        actions={
+          <Tabs
+            value={range}
+            onChange={setRange}
+            options={[
+              { value: 'today', label: 'Today' },
+              { value: '7d', label: '7 Days' },
+              { value: '30d', label: '30 Days' },
+            ]}
+          />
+        }
+      />
 
-        <div className="flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface p-1">
-          {(['today', '7d', '30d'] as const).map((r) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => setRange(r)}
-              className={`rounded-sm px-2.5 py-1 text-xs font-medium ${
-                range === r
-                  ? 'bg-sage text-forest'
-                  : 'text-ink-secondary hover:text-ink'
-              }`}
-            >
-              {r === 'today' ? 'Today' : r === '7d' ? '7 Days' : '30 Days'}
-            </button>
-          ))}
-        </div>
-      </div>
+      {data && (
+        <section className="grid grid-cols-2 divide-y divide-border-subtle rounded-md border border-border-subtle bg-surface sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+          <div className="p-4">
+            <p className="text-[11px] font-medium text-ink-secondary">
+              Completion Rate
+            </p>
+            <p className="mt-1 font-mono text-xl font-semibold text-forest">
+              {data.rates.completionRatePct}%
+            </p>
+          </div>
+          <div className="p-4">
+            <p className="text-[11px] font-medium text-ink-secondary">
+              Cancellation Rate
+            </p>
+            <p className="mt-1 font-mono text-xl font-semibold text-ink">
+              {data.rates.cancellationRatePct}%
+            </p>
+          </div>
+          <div className="p-4">
+            <p className="text-[11px] font-medium text-ink-secondary">
+              No-Show Rate
+            </p>
+            <p className="mt-1 font-mono text-xl font-semibold text-ink">
+              {data.rates.noShowRatePct}%
+            </p>
+          </div>
+          <div className="p-4">
+            <p className="text-[11px] font-medium text-ink-secondary">
+              Collected ({data.period.range})
+            </p>
+            <p className="mt-1 font-mono text-xl font-semibold text-ink">
+              BDT {data.summary.collectedPaymentsBdt}
+            </p>
+          </div>
+        </section>
+      )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Appointment Volume by Status</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <p className="text-xs text-ink-secondary">
-              Loading analytics chart...
-            </p>
-          ) : chartData.length === 0 ? (
-            <p className="text-xs text-ink-secondary">
-              No appointment activity recorded in the selected date window.
-            </p>
-          ) : (
-            <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E6E9E5" />
-                  <XAxis
-                    dataKey="status"
-                    tick={{ fontSize: 11, fill: '#747D76' }}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    tick={{ fontSize: 11, fill: '#747D76' }}
-                  />
-                  <Tooltip />
-                  <Bar dataKey="count" fill="#245C48" radius={[3, 3, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+      <section className="rounded-md border border-border-subtle bg-surface p-5">
+        <div className="mb-4 flex items-center justify-between border-b border-border-subtle pb-3">
+          <h2 className="text-[15px] font-semibold text-ink">
+            Appointment Volume by Status
+          </h2>
+          {data && (
+            <Badge variant="sage">
+              {data.period.fromDate} → {data.period.toDate} ({data.period.timezone})
+            </Badge>
           )}
-        </CardContent>
-      </Card>
+        </div>
+        {isLoading ? (
+          <TableSkeleton rows={4} />
+        ) : chartData.length === 0 ? (
+          <EmptyState
+            icon={BarChart3}
+            title="No appointment activity"
+            description="No appointment records exist in the selected date window."
+          />
+        ) : (
+          <div className="h-72 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E6E9E5" />
+                <XAxis
+                  dataKey="status"
+                  tick={{ fontSize: 11, fill: '#747D76' }}
+                />
+                <YAxis
+                  allowDecimals={false}
+                  tick={{ fontSize: 11, fill: '#747D76' }}
+                />
+                <Tooltip />
+                <Bar dataKey="count" fill="#245C48" radius={[3, 3, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

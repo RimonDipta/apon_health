@@ -20,7 +20,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (isLoading || !user) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
-        <div className="flex items-center gap-3 text-sm text-ink-secondary">
+        <div className="flex items-center gap-3 text-xs text-ink-secondary">
           <span className="h-2 w-2 animate-pulse rounded-full bg-forest" />
           <span>Verifying clinical session...</span>
         </div>
@@ -31,9 +31,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen bg-canvas text-ink">
       <Sidebar
-        role={user.role}
+        user={user}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        onLogout={() => void logout()}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -43,7 +44,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           onLogout={() => void logout()}
           isLoggingOut={isLoggingOut}
         />
-        <main className="flex-1 px-4 py-6 lg:px-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 lg:px-8">
+          {children}
+        </main>
       </div>
     </div>
   );

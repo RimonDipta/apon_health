@@ -3,13 +3,33 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { useState } from 'react';
-import { CreditCard, Printer } from 'lucide-react';
+import { CreditCard, Printer, RotateCcw } from 'lucide-react';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { useBranchFilter } from '@/components/providers/BranchProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
+import { Select } from '@/components/ui/select';
+import { TableSkeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { useToast } from '@/components/ui/toast';
 import { apiClient } from '@/lib/api-client';
 
 interface InvoiceRecord {
@@ -20,15 +40,24 @@ interface InvoiceRecord {
   totalAmount: string;
   paidAmount: string;
   refundedAmount: string;
+  createdAt: string;
   branch: { code: string; name: string };
   patient: { mrn: string; fullName: string };
-  items: Array<{ id: string; description: string; quantity: number; lineTotal: string }>;
-  payments: Array<{ id: string; paymentNo: string; amount: string; method: string; paidAt: string }>;
+}
+
+function calcOutstanding(total: string, paid: string): string {
+  const t = Math.round(Number(total) * 100);
+  const p = Math.round(Number(paid) * 100);
+  return ((Math.max(0, t - p)) / 100).toFixed(2);
 }
 
 export default function BillingPage() {
   const { user } = useAuth();
+  const { selectedBranchId } = useBranchFilter();
+  const { toast } = useToast();
   const queryClient = useQueryClient();
+
+  const [statusFilter, setStatusFilter] = useState('');
   const [selectedInvoice, setSelectedInvoice] = useState<InvoiceRecord | null>(
     null,
   );
@@ -36,18 +65,30 @@ export default function BillingPage() {
   const [payMethod, setPayMethod] = useState('CASH');
   const [payError, setPayError] = useState<string | null>(null);
 
+  const [refundTarget, setRefundTarget] = useState<InvoiceRecord | null>(null);
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+
   const canCollect =
     user?.role === 'SUPER_ADMIN' ||
     user?.role === 'BRANCH_ADMIN' ||
     user?.role === 'RECEPTIONIST';
 
+  const canRefund =
+    user?.role === 'SUPER_ADMIN' || user?.role === 'BRANCH_ADMIN';
+
   const { data: invoices, isLoading } = useQuery({
-    queryKey: ['invoices'],
+    queryKey: ['invoices', selectedBranchId, statusFilter],
     queryFn: async () => {
       const res = await apiClient.get<{
         success: boolean;
         data: { invoices: InvoiceRecord[] };
-      }>('/billing/invoices');
+      }>('/billing/invoices', {
+        params: {
+          ...(selectedBranchId ? { branchId: selectedBranchId } : {}),
+          ...(statusFilter ? { status: statusFilter } : {}),
+        },
+      });
       return res.data.data.invoices;
     },
   });
@@ -69,6 +110,7 @@ export default function BillingPage() {
       setPayError(null);
       setPayAmount('');
       setSelectedInvoice(null);
+      toast({ variant: 'success', title: 'Payment posted' });
       void queryClient.invalidateQueries({ queryKey: ['invoices'] });
     },
     onError: (err) => {
@@ -81,176 +123,291 @@ export default function BillingPage() {
     },
   });
 
+  const refundMutation = useMutation({
+    mutationFn: async () => {
+      if (!refundTarget) return;
+      return apiClient.post(`/billing/invoices/${refundTarget.id}/refunds`, {
+        amount: Number(refundAmount),
+        reason: refundReason,
+      });
+    },
+    onSuccess: () => {
+      setRefundTarget(null);
+      setRefundAmount('');
+      setRefundReason('');
+      toast({ variant: 'info', title: 'Refund processed' });
+      void queryClient.invalidateQueries({ queryKey: ['invoices'] });
+    },
+    onError: (err) => {
+      if (axios.isAxiosError(err)) {
+        const msg =
+          (err.response?.data as { error?: { message?: string } } | undefined)
+            ?.error?.message ?? 'Refund failed';
+        toast({ variant: 'error', title: msg });
+      }
+    },
+  });
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-ink">
-            Billing & Financial Ledger
-          </h1>
-          <p className="mt-0.5 text-sm text-ink-secondary">
-            Server-verified BDT invoices, partial payments, and auditable
-            refunds.
-          </p>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => window.print()}
-          className="print:hidden"
+    <div className="space-y-5">
+      <PageHeader
+        title="Billing & Payments"
+        description="Server-calculated BDT invoices, idempotent partial payments, and auditable refunds."
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => window.print()}
+            className="print:hidden"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            Print Ledger
+          </Button>
+        }
+      />
+
+      <div className="w-48 print:hidden">
+        <Select
+          aria-label="Filter by invoice status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
         >
-          <Printer className="h-3.5 w-3.5" />
-          Print View
-        </Button>
+          <option value="">All Statuses</option>
+          <option value="ISSUED">Issued</option>
+          <option value="PARTIALLY_PAID">Partially Paid</option>
+          <option value="PAID">Paid</option>
+          <option value="REFUNDED">Refunded</option>
+        </Select>
       </div>
 
-      {selectedInvoice && canCollect && (
-        <Card className="print:hidden">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <CreditCard className="h-4 w-4 text-forest" />
-              Collect Payment · {selectedInvoice.invoiceNo}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {payError && (
-              <div className="rounded-md border border-[#F0CACA] bg-[#FDF2F2] px-3 py-2 text-xs text-[#9B2C2C]">
-                {payError}
-              </div>
-            )}
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="space-y-1">
-                <Label htmlFor="pay-amount">Amount (BDT)</Label>
-                <Input
-                  id="pay-amount"
-                  type="number"
-                  step="0.01"
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
-                  placeholder="0.00"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="pay-method">Method</Label>
-                <select
-                  id="pay-method"
-                  value={payMethod}
-                  onChange={(e) => setPayMethod(e.target.value)}
-                  className="flex h-9 w-full rounded-md border border-border-subtle bg-surface px-3 text-sm text-ink"
-                >
-                  <option value="CASH">Cash</option>
-                  <option value="CARD">Card (Simulated)</option>
-                  <option value="MOBILE_BANKING">
-                    Mobile Banking (Simulated)
-                  </option>
-                  <option value="BANK_TRANSFER">Bank Transfer</option>
-                </select>
-              </div>
-              <div className="flex items-end gap-2">
-                <Button
-                  size="sm"
-                  disabled={!payAmount || payMutation.isPending}
-                  onClick={() => void payMutation.mutateAsync()}
-                >
-                  {payMutation.isPending ? 'Posting...' : 'Post Payment'}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setSelectedInvoice(null)}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Invoices</CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          {isLoading ? (
-            <p className="p-5 text-xs text-ink-secondary">
-              Loading invoices...
-            </p>
-          ) : !invoices || invoices.length === 0 ? (
-            <p className="p-5 text-xs text-ink-secondary">
-              No invoices recorded.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-border-subtle bg-muted/50 text-xs font-medium text-ink-secondary">
-                    <th className="px-5 py-2.5">Invoice No</th>
-                    <th className="px-5 py-2.5">Patient</th>
-                    <th className="px-5 py-2.5 text-right">Total</th>
-                    <th className="px-5 py-2.5 text-right">Paid</th>
-                    <th className="px-5 py-2.5">Status</th>
-                    {canCollect && (
-                      <th className="px-5 py-2.5 text-right print:hidden">
-                        Action
-                      </th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle">
-                  {invoices.map((inv) => (
-                    <tr key={inv.id} className="hover:bg-muted/30">
-                      <td className="px-5 py-3 font-mono text-xs font-medium text-ink">
-                        {inv.invoiceNo}
-                      </td>
-                      <td className="px-5 py-3 text-xs text-ink">
-                        {inv.patient.fullName}{' '}
-                        <span className="font-mono text-[11px] text-ink-secondary">
-                          ({inv.patient.mrn})
-                        </span>
-                      </td>
-                      <td className="px-5 py-3 text-right font-mono text-xs text-ink">
-                        {inv.currency} {inv.totalAmount}
-                      </td>
-                      <td className="px-5 py-3 text-right font-mono text-xs text-ink-secondary">
-                        {inv.currency} {inv.paidAmount}
-                      </td>
-                      <td className="px-5 py-3">
-                        <Badge
-                          variant={
-                            inv.status === 'PAID'
-                              ? 'sage'
-                              : inv.status === 'PARTIALLY_PAID'
-                                ? 'warning'
+      <div className="overflow-hidden rounded-md border border-border-subtle bg-surface">
+        {isLoading ? (
+          <TableSkeleton rows={5} />
+        ) : !invoices || invoices.length === 0 ? (
+          <EmptyState
+            icon={CreditCard}
+            title="No invoices found"
+            description="Issued consultation and diagnostic invoices will appear here."
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Invoice No</TableHead>
+                <TableHead>Patient</TableHead>
+                <TableHead>Date</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+                <TableHead className="text-right">Paid</TableHead>
+                <TableHead className="text-right">Outstanding</TableHead>
+                <TableHead>Status</TableHead>
+                {(canCollect || canRefund) && (
+                  <TableHead className="text-right print:hidden">
+                    Actions
+                  </TableHead>
+                )}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {invoices.map((inv) => {
+                const outstanding = calcOutstanding(
+                  inv.totalAmount,
+                  inv.paidAmount,
+                );
+                return (
+                  <TableRow key={inv.id}>
+                    <TableCell className="font-mono text-xs font-medium text-ink">
+                      {inv.invoiceNo}
+                    </TableCell>
+                    <TableCell>
+                      <p className="font-medium text-ink">
+                        {inv.patient.fullName}
+                      </p>
+                      <p className="font-mono text-[11px] text-ink-secondary">
+                        {inv.patient.mrn} · {inv.branch.code}
+                      </p>
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-ink-secondary">
+                      {new Date(inv.createdAt).toISOString().slice(0, 10)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono text-xs text-ink">
+                      {inv.currency} {inv.totalAmount}
+                    </TableCell>
+                    <TableCell className="text-right font-mono text-xs text-ink-secondary">
+                      {inv.currency} {inv.paidAmount}
+                    </TableCell>
+                    <TableCell className="text-right font-mono text-xs font-medium text-ink">
+                      {inv.currency} {outstanding}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        dot
+                        variant={
+                          inv.status === 'PAID'
+                            ? 'sage'
+                            : inv.status === 'PARTIALLY_PAID'
+                              ? 'warning'
+                              : inv.status === 'REFUNDED' || inv.status === 'VOID'
+                                ? 'danger'
                                 : 'neutral'
-                          }
-                        >
-                          {inv.status}
-                        </Badge>
-                      </td>
-                      {canCollect && (
-                        <td className="px-5 py-3 text-right print:hidden">
-                          {inv.status !== 'PAID' &&
+                        }
+                      >
+                        {inv.status}
+                      </Badge>
+                    </TableCell>
+                    {(canCollect || canRefund) && (
+                      <TableCell className="text-right print:hidden">
+                        <div className="inline-flex items-center gap-1">
+                          {canCollect &&
+                            inv.status !== 'PAID' &&
                             inv.status !== 'REFUNDED' &&
                             inv.status !== 'VOID' && (
                               <Button
                                 size="sm"
                                 variant="outline"
-                                onClick={() => setSelectedInvoice(inv)}
+                                onClick={() => {
+                                  setPayAmount(outstanding);
+                                  setSelectedInvoice(inv);
+                                }}
                               >
                                 Collect
                               </Button>
                             )}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                          {canRefund &&
+                            Number(inv.paidAmount) >
+                              Number(inv.refundedAmount) && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setRefundTarget(inv)}
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Refund
+                              </Button>
+                            )}
+                        </div>
+                      </TableCell>
+                    )}
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </div>
+
+      <Dialog
+        open={Boolean(selectedInvoice)}
+        onOpenChange={(open) => !open && setSelectedInvoice(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              Collect Payment · {selectedInvoice?.invoiceNo}
+            </DialogTitle>
+            <DialogDescription>
+              Protected by idempotency keys to prevent duplicate charges.
+            </DialogDescription>
+          </DialogHeader>
+          {payError && (
+            <div className="mb-3 rounded-md border border-[#F0CACA] bg-[#FDF2F2] px-3 py-2 text-xs text-[#9B2C2C]">
+              {payError}
             </div>
           )}
-        </CardContent>
-      </Card>
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="pay-amount">Amount (BDT)</Label>
+              <Input
+                id="pay-amount"
+                type="number"
+                step="0.01"
+                value={payAmount}
+                onChange={(e) => setPayAmount(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="pay-method">Method</Label>
+              <Select
+                id="pay-method"
+                value={payMethod}
+                onChange={(e) => setPayMethod(e.target.value)}
+              >
+                <option value="CASH">Cash</option>
+                <option value="CARD">Card (Simulated)</option>
+                <option value="MOBILE_BANKING">
+                  Mobile Banking (Simulated)
+                </option>
+                <option value="BANK_TRANSFER">Bank Transfer</option>
+              </Select>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                variant="outline"
+                onClick={() => setSelectedInvoice(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                disabled={!payAmount || payMutation.isPending}
+                onClick={() => void payMutation.mutateAsync()}
+              >
+                {payMutation.isPending ? 'Posting...' : 'Post Payment'}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(refundTarget)}
+        onOpenChange={(open) => !open && setRefundTarget(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Process Refund · {refundTarget?.invoiceNo}</DialogTitle>
+            <DialogDescription>
+              Refunds are bounded to the net paid amount and recorded in the
+              audit log.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="ref-amount">Refund Amount (BDT)</Label>
+              <Input
+                id="ref-amount"
+                type="number"
+                step="0.01"
+                value={refundAmount}
+                onChange={(e) => setRefundAmount(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="ref-reason">Reason</Label>
+              <Input
+                id="ref-reason"
+                value={refundReason}
+                onChange={(e) => setRefundReason(e.target.value)}
+                placeholder="Reason for refund"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={() => setRefundTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={
+                  !refundAmount ||
+                  refundReason.trim().length < 3 ||
+                  refundMutation.isPending
+                }
+                onClick={() => void refundMutation.mutateAsync()}
+              >
+                Confirm Refund
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

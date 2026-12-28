@@ -2,14 +2,36 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
+import Link from 'next/link';
 import { useState } from 'react';
-import { Plus, Search, UserPlus } from 'lucide-react';
+import { Plus, Search, Users } from 'lucide-react';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { useBranchFilter } from '@/components/providers/BranchProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
+import { Pagination } from '@/components/ui/pagination';
+import { Select } from '@/components/ui/select';
+import { TableSkeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { useToast } from '@/components/ui/toast';
 import { apiClient } from '@/lib/api-client';
 
 interface PatientRecord {
@@ -21,14 +43,21 @@ interface PatientRecord {
   phone: string;
   email: string | null;
   bloodGroup: string | null;
+  isActive: boolean;
+  createdAt: string;
   registeredBranch: { id: string; code: string; name: string };
 }
 
 export default function PatientsPage() {
   const { user } = useAuth();
+  const { selectedBranchId } = useBranchFilter();
+  const { toast } = useToast();
   const queryClient = useQueryClient();
+
   const [search, setSearch] = useState('');
-  const [showForm, setShowForm] = useState(false);
+  const [genderFilter, setGenderFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [formState, setFormState] = useState({
     fullName: '',
@@ -41,26 +70,37 @@ export default function PatientsPage() {
   });
 
   const canCreate = user?.permissions.includes('patients:create') ?? false;
+  const limit = 20;
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['patients', search],
+    queryKey: ['patients', search, selectedBranchId, page],
     queryFn: async () => {
       const response = await apiClient.get<{
         success: boolean;
-        data: { items: PatientRecord[]; total: number };
-      }>('/patients', { params: search ? { search } : undefined });
+        data: { items: PatientRecord[]; total: number; page: number; limit: number };
+      }>('/patients', {
+        params: {
+          ...(search ? { search } : {}),
+          ...(selectedBranchId ? { branchId: selectedBranchId } : {}),
+          page,
+          limit,
+        },
+      });
       return response.data.data;
     },
   });
 
   const registerMutation = useMutation({
     mutationFn: async () => {
-      const response = await apiClient.post('/patients', formState);
+      const response = await apiClient.post('/patients', {
+        ...formState,
+        ...(selectedBranchId ? { branchId: selectedBranchId } : {}),
+      });
       return response.data;
     },
     onSuccess: () => {
       setFormError(null);
-      setShowForm(false);
+      setDialogOpen(false);
       setFormState({
         fullName: '',
         dateOfBirth: '',
@@ -69,6 +109,11 @@ export default function PatientsPage() {
         email: '',
         bloodGroup: '',
         address: '',
+      });
+      toast({
+        variant: 'success',
+        title: 'Patient registered',
+        description: 'Centralized MRN created and linked to branch.',
       });
       void queryClient.invalidateQueries({ queryKey: ['patients'] });
     },
@@ -82,48 +127,160 @@ export default function PatientsPage() {
     },
   });
 
+  const filteredItems =
+    data?.items.filter((p) =>
+      genderFilter === 'ALL' ? true : p.gender === genderFilter,
+    ) ?? [];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <PageHeader
+        title="Patients"
+        description="Centralized multi-branch patient directory and medical record identities."
+        actions={
+          canCreate && (
+            <Button size="sm" onClick={() => setDialogOpen(true)}>
+              <Plus className="h-3.5 w-3.5" />
+              Add Patient
+            </Button>
+          )
+        }
+      />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-ink">
-            Patient Registry
-          </h1>
-          <p className="mt-0.5 text-sm text-ink-secondary">
-            Centralized multi-branch patient identities and medical record
-            numbers.
-          </p>
+        <div className="relative w-full sm:w-80">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-ink-secondary" />
+          <Input
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Search by MRN, name, or phone..."
+            className="pl-8"
+          />
         </div>
-        {canCreate && (
-          <Button size="sm" onClick={() => setShowForm((v) => !v)}>
-            <Plus className="h-4 w-4" />
-            {showForm ? 'Close Form' : 'Register Patient'}
-          </Button>
+
+        <div className="w-44">
+          <Select
+            aria-label="Filter by gender"
+            value={genderFilter}
+            onChange={(e) => setGenderFilter(e.target.value)}
+          >
+            <option value="ALL">All Genders</option>
+            <option value="MALE">Male</option>
+            <option value="FEMALE">Female</option>
+            <option value="OTHER">Other</option>
+          </Select>
+        </div>
+      </div>
+
+      <div className="overflow-hidden rounded-md border border-border-subtle bg-surface">
+        {isLoading ? (
+          <TableSkeleton rows={6} />
+        ) : isError ? (
+          <div className="p-6 text-xs text-[#9B2C2C]">
+            Unable to load patient directory. Verify backend connectivity.
+          </div>
+        ) : filteredItems.length === 0 ? (
+          <EmptyState
+            icon={Users}
+            title="No patients found"
+            description="Adjust your search query or register a new patient."
+          />
+        ) : (
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Patient ID</TableHead>
+                  <TableHead>Patient Name</TableHead>
+                  <TableHead>Contact</TableHead>
+                  <TableHead>Origin Branch</TableHead>
+                  <TableHead>Registered</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Profile</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredItems.map((patient) => (
+                  <TableRow key={patient.id}>
+                    <TableCell className="font-mono text-xs font-medium text-ink">
+                      {patient.mrn}
+                    </TableCell>
+                    <TableCell>
+                      <Link
+                        href={`/patients/${patient.id}`}
+                        className="font-medium text-ink hover:text-forest hover:underline"
+                      >
+                        {patient.fullName}
+                      </Link>
+                      <p className="text-[11px] text-ink-secondary">
+                        {patient.gender}
+                        {patient.bloodGroup ? ` · ${patient.bloodGroup}` : ''}
+                      </p>
+                    </TableCell>
+                    <TableCell>
+                      <p className="font-mono text-xs text-ink">{patient.phone}</p>
+                      {patient.email && (
+                        <p className="text-[11px] text-ink-secondary">
+                          {patient.email}
+                        </p>
+                      )}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-ink-secondary">
+                      {patient.registeredBranch.code}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-ink-secondary">
+                      {new Date(patient.createdAt).toISOString().slice(0, 10)}
+                    </TableCell>
+                    <TableCell>
+                      <Badge dot variant={patient.isActive ? 'sage' : 'neutral'}>
+                        {patient.isActive ? 'Active' : 'Inactive'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button size="sm" variant="ghost" asChild>
+                        <Link href={`/patients/${patient.id}`}>View</Link>
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <Pagination
+              page={page}
+              limit={limit}
+              total={data?.total ?? 0}
+              onPageChange={setPage}
+            />
+          </>
         )}
       </div>
 
-      {showForm && canCreate && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <UserPlus className="h-4 w-4 text-forest" />
-              New Patient Registration
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {formError && (
-              <div className="mb-4 rounded-md border border-[#F0CACA] bg-[#FDF2F2] px-3 py-2 text-xs text-[#9B2C2C]">
-                {formError}
-              </div>
-            )}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void registerMutation.mutateAsync();
-              }}
-              className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-            >
-              <div className="space-y-1">
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Register New Patient</DialogTitle>
+            <DialogDescription>
+              Creates a centralized MRN checked for duplicates across all
+              branches.
+            </DialogDescription>
+          </DialogHeader>
+          {formError && (
+            <div className="mb-3 rounded-md border border-[#F0CACA] bg-[#FDF2F2] px-3 py-2 text-xs text-[#9B2C2C]">
+              {formError}
+            </div>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void registerMutation.mutateAsync();
+            }}
+            className="space-y-3"
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1 sm:col-span-2">
                 <Label htmlFor="p-name">Full Name</Label>
                 <Input
                   id="p-name"
@@ -148,19 +305,18 @@ export default function PatientsPage() {
               </div>
               <div className="space-y-1">
                 <Label htmlFor="p-gender">Gender</Label>
-                <select
+                <Select
                   id="p-gender"
                   value={formState.gender}
                   onChange={(e) =>
                     setFormState((s) => ({ ...s, gender: e.target.value }))
                   }
-                  className="flex h-9 w-full rounded-md border border-border-subtle bg-surface px-3 text-sm text-ink"
                 >
                   <option value="MALE">Male</option>
                   <option value="FEMALE">Female</option>
                   <option value="OTHER">Other</option>
                   <option value="PREFER_NOT_TO_SAY">Prefer not to say</option>
-                </select>
+                </Select>
               </div>
               <div className="space-y-1">
                 <Label htmlFor="p-phone">Phone</Label>
@@ -175,6 +331,17 @@ export default function PatientsPage() {
                 />
               </div>
               <div className="space-y-1">
+                <Label htmlFor="p-blood">Blood Group</Label>
+                <Input
+                  id="p-blood"
+                  placeholder="O+"
+                  value={formState.bloodGroup}
+                  onChange={(e) =>
+                    setFormState((s) => ({ ...s, bloodGroup: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="space-y-1 sm:col-span-2">
                 <Label htmlFor="p-email">Email (Optional)</Label>
                 <Input
                   id="p-email"
@@ -185,99 +352,22 @@ export default function PatientsPage() {
                   }
                 />
               </div>
-              <div className="space-y-1">
-                <Label htmlFor="p-blood">Blood Group (Optional)</Label>
-                <Input
-                  id="p-blood"
-                  placeholder="O+"
-                  value={formState.bloodGroup}
-                  onChange={(e) =>
-                    setFormState((s) => ({ ...s, bloodGroup: e.target.value }))
-                  }
-                />
-              </div>
-              <div className="sm:col-span-2 lg:col-span-3 flex justify-end gap-2">
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={registerMutation.isPending}
-                >
-                  {registerMutation.isPending ? 'Saving...' : 'Save Patient'}
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
-
-      <Card>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
-          <CardTitle>
-            Patients {data ? `(${data.total})` : ''}
-          </CardTitle>
-          <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-ink-secondary" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search MRN, name, or phone..."
-              className="pl-8"
-            />
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          {isLoading ? (
-            <p className="p-5 text-xs text-ink-secondary">
-              Loading patient records...
-            </p>
-          ) : isError ? (
-            <p className="p-5 text-xs text-[#9B2C2C]">
-              Unable to load patients. Verify backend connection.
-            </p>
-          ) : !data || data.items.length === 0 ? (
-            <p className="p-5 text-xs text-ink-secondary">
-              No matching patient records found.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-border-subtle bg-muted/50 text-xs font-medium text-ink-secondary">
-                    <th className="px-5 py-2.5">MRN</th>
-                    <th className="px-5 py-2.5">Full Name</th>
-                    <th className="px-5 py-2.5">Phone</th>
-                    <th className="px-5 py-2.5">Gender</th>
-                    <th className="px-5 py-2.5">Origin Branch</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle">
-                  {data.items.map((patient) => (
-                    <tr key={patient.id} className="hover:bg-muted/30">
-                      <td className="px-5 py-3 font-mono text-xs font-medium text-ink">
-                        {patient.mrn}
-                      </td>
-                      <td className="px-5 py-3 text-xs font-medium text-ink">
-                        {patient.fullName}
-                      </td>
-                      <td className="px-5 py-3 font-mono text-xs text-ink-secondary">
-                        {patient.phone}
-                      </td>
-                      <td className="px-5 py-3 text-xs text-ink-secondary">
-                        {patient.gender}
-                      </td>
-                      <td className="px-5 py-3">
-                        <Badge variant="sage">
-                          {patient.registeredBranch.code}
-                        </Badge>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
             </div>
-          )}
-        </CardContent>
-      </Card>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={registerMutation.isPending}>
+                {registerMutation.isPending ? 'Saving...' : 'Save Patient'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

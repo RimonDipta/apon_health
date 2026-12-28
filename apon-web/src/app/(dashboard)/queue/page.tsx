@@ -2,11 +2,30 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { PhoneCall, RefreshCw, RotateCcw, SkipForward } from 'lucide-react';
+import {
+  ListOrdered,
+  PhoneCall,
+  RefreshCw,
+  RotateCcw,
+  SkipForward,
+} from 'lucide-react';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { useBranchFilter } from '@/components/providers/BranchProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
+import { TableSkeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Tabs } from '@/components/ui/tabs';
+import { useToast } from '@/components/ui/toast';
 import { apiClient } from '@/lib/api-client';
 import { getSocketClient } from '@/lib/socket';
 
@@ -16,19 +35,31 @@ interface QueueEntryItem {
   tokenCode: string;
   departmentCode: string;
   status: string;
+  createdAt: string;
   patient: { id: string; mrn: string; fullName: string };
   doctor: { id: string; user: { fullName: string } } | null;
 }
 
+function formatWaitMinutes(createdAt: string): string {
+  const mins = Math.max(
+    0,
+    Math.floor((Date.now() - new Date(createdAt).getTime()) / 60_000),
+  );
+  return `${mins}m`;
+}
+
 export default function QueuePage() {
   const { user } = useAuth();
+  const { selectedBranchId } = useBranchFilter();
+  const { toast } = useToast();
   const queryClient = useQueryClient();
+
   const [socketConnected, setSocketConnected] = useState(false);
   const [displayMode, setDisplayMode] = useState<'workspace' | 'board'>(
     'workspace',
   );
 
-  const branchId = user?.primaryBranch?.id;
+  const branchId = selectedBranchId || user?.primaryBranch?.id;
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['queue', branchId],
@@ -73,223 +104,262 @@ export default function QueuePage() {
 
   const callNextMutation = useMutation({
     mutationFn: () => apiClient.post('/queue/call-next', { branchId }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['queue'] }),
+    onSuccess: () => {
+      toast({ variant: 'success', title: 'Next patient called' });
+      void queryClient.invalidateQueries({ queryKey: ['queue'] });
+    },
+    onError: () => {
+      toast({ variant: 'error', title: 'No waiting patients in queue' });
+    },
   });
 
   const actionMutation = useMutation({
     mutationFn: ({ id, action }: { id: string; action: string }) =>
       apiClient.post(`/queue/${id}/${action}`),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['queue'] }),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: ['queue'] }),
   });
 
-  const currentCalled = data?.items.filter(
-    (item) => item.status === 'CALLED' || item.status === 'IN_PROGRESS',
-  );
+  const currentServing =
+    data?.items.filter(
+      (i) => i.status === 'IN_PROGRESS' || i.status === 'CALLED',
+    ) ?? [];
+  const nextWaiting =
+    data?.items.filter((i) => i.status === 'WAITING').slice(0, 3) ?? [];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-ink">
-            Real-Time Queue Operations
-          </h1>
-          <p className="mt-0.5 text-sm text-ink-secondary">
-            Live branch token progression with database-backed serial
-            generation.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Badge variant={socketConnected ? 'sage' : 'warning'}>
-            {socketConnected ? 'Live Socket Connected' : 'Reconnecting'}
-          </Badge>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              setDisplayMode((m) => (m === 'workspace' ? 'board' : 'workspace'))
-            }
-          >
-            {displayMode === 'workspace' ? 'Waiting Board View' : 'Staff View'}
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => void refetch()}>
-            <RefreshCw className="h-3.5 w-3.5" />
-            Sync
-          </Button>
-          {user?.role !== 'PATIENT' && (
-            <Button
-              size="sm"
-              disabled={callNextMutation.isPending}
-              onClick={() => void callNextMutation.mutateAsync()}
-            >
-              <PhoneCall className="h-3.5 w-3.5" />
-              Call Next
+    <div className="space-y-5">
+      <PageHeader
+        title="Patient Queue"
+        description="Real-time branch waiting room with atomic daily serial numbers."
+        actions={
+          <>
+            <Badge dot variant={socketConnected ? 'sage' : 'warning'}>
+              {socketConnected ? 'Live Sync' : 'Reconnecting'}
+            </Badge>
+            <Tabs
+              value={displayMode}
+              onChange={setDisplayMode}
+              options={[
+                { value: 'workspace', label: 'Staff Console' },
+                { value: 'board', label: 'Waiting Board' },
+              ]}
+            />
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>
+              <RefreshCw className="h-3.5 w-3.5" />
+              Refresh
             </Button>
-          )}
-        </div>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-ink-secondary">Waiting Count</p>
-            <p className="mt-1 font-mono text-2xl font-semibold text-ink">
-              {data?.waitingCount ?? 0}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="sm:col-span-2">
-          <CardContent className="p-4">
-            <p className="text-xs text-ink-secondary">Now Serving / Called</p>
-            {currentCalled && currentCalled.length > 0 ? (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {currentCalled.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="rounded-sm border border-forest/20 bg-sage px-3 py-1.5"
-                  >
-                    <span className="font-mono text-sm font-semibold text-forest">
-                      {entry.tokenCode}
-                    </span>
-                    <span className="ml-2 text-xs text-ink">
-                      {entry.patient.fullName}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-2 text-xs text-ink-secondary">
-                No active token currently called.
-              </p>
+            {user?.role !== 'PATIENT' && (
+              <Button
+                size="sm"
+                disabled={callNextMutation.isPending}
+                onClick={() => void callNextMutation.mutateAsync()}
+              >
+                <PhoneCall className="h-3.5 w-3.5" />
+                Call Next
+              </Button>
             )}
-          </CardContent>
-        </Card>
-      </div>
+          </>
+        }
+      />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            Queue Ledger {data ? `(${data.date})` : ''}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          {isLoading ? (
-            <p className="p-5 text-xs text-ink-secondary">Loading queue...</p>
-          ) : !data || data.items.length === 0 ? (
-            <p className="p-5 text-xs text-ink-secondary">
-              No queue entries recorded for today.
+      <div className="grid gap-4 md:grid-cols-12">
+        <section className="rounded-md border border-border-subtle bg-surface p-4 md:col-span-5">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+            Currently Serving / Called
+          </p>
+          {currentServing.length === 0 ? (
+            <p className="mt-2 text-xs text-ink-secondary">
+              No active token currently called.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-border-subtle bg-muted/50 text-xs font-medium text-ink-secondary">
-                    <th className="px-5 py-2.5">Token</th>
-                    <th className="px-5 py-2.5">Patient</th>
-                    <th className="px-5 py-2.5">Department</th>
-                    <th className="px-5 py-2.5">Status</th>
-                    {displayMode === 'workspace' && user?.role !== 'PATIENT' && (
-                      <th className="px-5 py-2.5 text-right">Actions</th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle">
-                  {data.items.map((entry) => (
-                    <tr key={entry.id} className="hover:bg-muted/30">
-                      <td className="px-5 py-3 font-mono text-xs font-semibold text-ink">
-                        {entry.tokenCode}
-                      </td>
-                      <td className="px-5 py-3 text-xs text-ink">
-                        {entry.patient.fullName}
-                      </td>
-                      <td className="px-5 py-3 font-mono text-xs text-ink-secondary">
-                        {entry.departmentCode}
-                      </td>
-                      <td className="px-5 py-3">
-                        <Badge
-                          variant={
-                            entry.status === 'IN_PROGRESS' ||
-                            entry.status === 'CALLED'
-                              ? 'sage'
-                              : entry.status === 'SKIPPED'
-                                ? 'warning'
-                                : 'neutral'
-                          }
-                        >
-                          {entry.status}
-                        </Badge>
-                      </td>
-                      {displayMode === 'workspace' && user?.role !== 'PATIENT' && (
-                        <td className="px-5 py-3 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            {entry.status === 'CALLED' && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                  void actionMutation.mutateAsync({
-                                    id: entry.id,
-                                    action: 'start',
-                                  })
-                                }
-                              >
-                                Start
-                              </Button>
-                            )}
-                            {entry.status === 'IN_PROGRESS' && (
-                              <Button
-                                size="sm"
-                                onClick={() =>
-                                  void actionMutation.mutateAsync({
-                                    id: entry.id,
-                                    action: 'complete',
-                                  })
-                                }
-                              >
-                                Complete
-                              </Button>
-                            )}
-                            {(entry.status === 'WAITING' ||
-                              entry.status === 'CALLED') && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() =>
-                                  void actionMutation.mutateAsync({
-                                    id: entry.id,
-                                    action: 'skip',
-                                  })
-                                }
-                              >
-                                <SkipForward className="h-3.5 w-3.5" />
-                              </Button>
-                            )}
-                            {entry.status === 'SKIPPED' && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                  void actionMutation.mutateAsync({
-                                    id: entry.id,
-                                    action: 'requeue',
-                                  })
-                                }
-                              >
-                                <RotateCcw className="h-3.5 w-3.5" />
-                                Requeue
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {currentServing.map((entry) => (
+                <div
+                  key={entry.id}
+                  className="rounded-md border border-forest/25 bg-sage px-3 py-2"
+                >
+                  <p className="font-mono text-sm font-semibold text-forest">
+                    {entry.tokenCode}
+                  </p>
+                  <p className="text-xs font-medium text-ink">
+                    {entry.patient.fullName}
+                  </p>
+                </div>
+              ))}
             </div>
           )}
-        </CardContent>
-      </Card>
+        </section>
+
+        <section className="rounded-md border border-border-subtle bg-surface p-4 md:col-span-5">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+            Next in Queue
+          </p>
+          {nextWaiting.length === 0 ? (
+            <p className="mt-2 text-xs text-ink-secondary">
+              No patients waiting.
+            </p>
+          ) : (
+            <ul className="mt-2 space-y-1.5 text-xs">
+              {nextWaiting.map((entry) => (
+                <li
+                  key={entry.id}
+                  className="flex items-center justify-between rounded-sm bg-canvas px-2.5 py-1.5"
+                >
+                  <span className="font-mono font-semibold text-ink">
+                    {entry.tokenCode}
+                  </span>
+                  <span className="text-ink-secondary">
+                    {entry.patient.fullName}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="rounded-md border border-border-subtle bg-surface p-4 md:col-span-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+            Waiting Count
+          </p>
+          <p className="mt-2 font-mono text-3xl font-semibold text-ink">
+            {data?.waitingCount ?? 0}
+          </p>
+          <p className="mt-1 font-mono text-[11px] text-ink-secondary">
+            {data?.date ?? 'Today'}
+          </p>
+        </section>
+      </div>
+
+      <div className="overflow-hidden rounded-md border border-border-subtle bg-surface">
+        {isLoading ? (
+          <TableSkeleton rows={5} />
+        ) : !data || data.items.length === 0 ? (
+          <EmptyState
+            icon={ListOrdered}
+            title="No queue entries today"
+            description="Checked-in patients for today's session will appear here."
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Queue #</TableHead>
+                <TableHead>Patient</TableHead>
+                <TableHead>Department / Doctor</TableHead>
+                <TableHead>Wait</TableHead>
+                <TableHead>Status</TableHead>
+                {displayMode === 'workspace' && user?.role !== 'PATIENT' && (
+                  <TableHead className="text-right">Actions</TableHead>
+                )}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.items.map((entry) => (
+                <TableRow key={entry.id}>
+                  <TableCell className="font-mono text-xs font-semibold text-ink">
+                    {entry.tokenCode}
+                  </TableCell>
+                  <TableCell className="font-medium text-ink">
+                    {entry.patient.fullName}
+                  </TableCell>
+                  <TableCell className="text-ink-secondary">
+                    <span className="font-mono text-xs">
+                      {entry.departmentCode}
+                    </span>
+                    {entry.doctor && ` · ${entry.doctor.user.fullName}`}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-ink-secondary">
+                    {entry.status === 'WAITING'
+                      ? formatWaitMinutes(entry.createdAt)
+                      : '—'}
+                  </TableCell>
+                  <TableCell>
+                    <Badge
+                      dot
+                      variant={
+                        entry.status === 'IN_PROGRESS' ||
+                        entry.status === 'CALLED'
+                          ? 'sage'
+                          : entry.status === 'WAITING'
+                            ? 'warning'
+                            : entry.status === 'CANCELLED'
+                              ? 'danger'
+                              : 'neutral'
+                      }
+                    >
+                      {entry.status}
+                    </Badge>
+                  </TableCell>
+                  {displayMode === 'workspace' && user?.role !== 'PATIENT' && (
+                    <TableCell className="text-right">
+                      <div className="inline-flex items-center gap-1">
+                        {entry.status === 'CALLED' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              void actionMutation.mutateAsync({
+                                id: entry.id,
+                                action: 'start',
+                              })
+                            }
+                          >
+                            Start
+                          </Button>
+                        )}
+                        {entry.status === 'IN_PROGRESS' && (
+                          <Button
+                            size="sm"
+                            onClick={() =>
+                              void actionMutation.mutateAsync({
+                                id: entry.id,
+                                action: 'complete',
+                              })
+                            }
+                          >
+                            Complete
+                          </Button>
+                        )}
+                        {(entry.status === 'WAITING' ||
+                          entry.status === 'CALLED') && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              void actionMutation.mutateAsync({
+                                id: entry.id,
+                                action: 'skip',
+                              })
+                            }
+                          >
+                            <SkipForward className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                        {entry.status === 'SKIPPED' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              void actionMutation.mutateAsync({
+                                id: entry.id,
+                                action: 'requeue',
+                              })
+                            }
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Requeue
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </div>
     </div>
   );
 }

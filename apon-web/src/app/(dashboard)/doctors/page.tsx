@@ -1,9 +1,22 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Calendar, Stethoscope } from 'lucide-react';
+import { useState } from 'react';
+import { Search, Stethoscope } from 'lucide-react';
+import { useBranchFilter } from '@/components/providers/BranchProvider';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
+import { PageHeader } from '@/components/ui/page-header';
+import { TableSkeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { apiClient } from '@/lib/api-client';
 
 interface DoctorItem {
@@ -33,105 +46,117 @@ interface DoctorItem {
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export default function DoctorsPage() {
+  const { selectedBranchId } = useBranchFilter();
+  const [specialtySearch, setSpecialtySearch] = useState('');
+
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['doctors'],
+    queryKey: ['doctors', selectedBranchId, specialtySearch],
     queryFn: async () => {
       const response = await apiClient.get<{
         success: boolean;
         data: { doctors: DoctorItem[] };
-      }>('/doctors');
+      }>('/doctors', {
+        params: {
+          ...(selectedBranchId ? { branchId: selectedBranchId } : {}),
+          ...(specialtySearch ? { specialization: specialtySearch } : {}),
+        },
+      });
       return response.data.data.doctors;
     },
   });
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-semibold tracking-tight text-ink">
-          Doctor Directory & Multi-Branch Schedules
-        </h1>
-        <p className="mt-0.5 text-sm text-ink-secondary">
-          Physician profiles, qualifications, consultation fees, and branch
-          rosters.
-        </p>
+    <div className="space-y-5">
+      <PageHeader
+        title="Doctors"
+        description="Multi-branch physician directory, specializations, fees, and weekly rosters."
+      />
+
+      <div className="relative w-full sm:w-80">
+        <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-ink-secondary" />
+        <Input
+          value={specialtySearch}
+          onChange={(e) => setSpecialtySearch(e.target.value)}
+          placeholder="Filter by specialty (e.g. Medicine)..."
+          className="pl-8"
+        />
       </div>
 
-      {isLoading ? (
-        <p className="text-xs text-ink-secondary">Loading doctor directory...</p>
-      ) : isError ? (
-        <p className="text-xs text-[#9B2C2C]">
-          Unable to load doctors. Verify backend connection.
-        </p>
-      ) : !data || data.length === 0 ? (
-        <Card>
-          <CardContent className="p-6 text-xs text-ink-secondary">
-            No doctors found for your authorized branches.
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {data.map((doctor) => (
-            <Card key={doctor.id}>
-              <CardHeader className="flex flex-row items-start justify-between space-y-0">
-                <div className="flex items-start gap-3">
-                  <div className="rounded-md bg-sage p-2 text-forest">
-                    <Stethoscope className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <CardTitle>{doctor.user.fullName}</CardTitle>
-                    <p className="mt-0.5 text-xs text-ink-secondary">
-                      {doctor.specialization} · {doctor.qualification}
+      <div className="overflow-hidden rounded-md border border-border-subtle bg-surface">
+        {isLoading ? (
+          <TableSkeleton rows={5} />
+        ) : isError ? (
+          <div className="p-6 text-xs text-[#9B2C2C]">
+            Unable to load doctor directory.
+          </div>
+        ) : !data || data.length === 0 ? (
+          <EmptyState
+            icon={Stethoscope}
+            title="No doctors found"
+            description="No active physicians match the current branch or specialty filter."
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Physician</TableHead>
+                <TableHead>Specialty</TableHead>
+                <TableHead>BMDC Reg</TableHead>
+                <TableHead>Weekly Branch Schedule</TableHead>
+                <TableHead className="text-right">Fee</TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.map((doctor) => (
+                <TableRow key={doctor.id}>
+                  <TableCell>
+                    <p className="font-medium text-ink">
+                      {doctor.user.fullName}
                     </p>
-                    <p className="mt-1 font-mono text-[11px] text-ink-secondary">
-                      {doctor.bmdcRegNo}
+                    <p className="text-[11px] text-ink-secondary">
+                      {doctor.qualification}
                     </p>
-                  </div>
-                </div>
-                <Badge variant={doctor.isActive ? 'sage' : 'neutral'}>
-                  {doctor.isActive ? 'Active' : 'Inactive'}
-                </Badge>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-ink-secondary">Base Fee</span>
-                  <span className="font-mono font-medium text-ink">
+                  </TableCell>
+                  <TableCell className="text-ink">
+                    {doctor.specialization}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-ink-secondary">
+                    {doctor.bmdcRegNo}
+                  </TableCell>
+                  <TableCell>
+                    {doctor.branchSchedules.length === 0 ? (
+                      <span className="text-xs text-ink-secondary">
+                        Unscheduled
+                      </span>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {doctor.branchSchedules.map((sch) => (
+                          <span
+                            key={sch.id}
+                            className="inline-flex items-center gap-1 rounded-sm border border-border-subtle bg-canvas px-2 py-0.5 font-mono text-[11px] text-ink"
+                          >
+                            {DAY_NAMES[sch.dayOfWeek]} {sch.startTime}–
+                            {sch.endTime} ({sch.branch.code})
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-xs text-ink">
                     BDT {doctor.defaultConsultationFee}
-                  </span>
-                </div>
-                <div className="border-t border-border-subtle pt-3">
-                  <p className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-secondary">
-                    <Calendar className="h-3.5 w-3.5" />
-                    Weekly Branch Schedules
-                  </p>
-                  {doctor.branchSchedules.length === 0 ? (
-                    <p className="text-xs text-ink-secondary">
-                      No active schedules configured.
-                    </p>
-                  ) : (
-                    <ul className="space-y-1.5 text-xs">
-                      {doctor.branchSchedules.map((sch) => (
-                        <li
-                          key={sch.id}
-                          className="flex items-center justify-between rounded-sm bg-canvas px-2.5 py-1.5"
-                        >
-                          <span className="font-medium text-ink">
-                            {DAY_NAMES[sch.dayOfWeek]} · {sch.startTime}–
-                            {sch.endTime}
-                          </span>
-                          <span className="font-mono text-[11px] text-ink-secondary">
-                            {sch.branch.code}
-                            {sch.roomNumber ? ` · ${sch.roomNumber}` : ''}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+                  </TableCell>
+                  <TableCell>
+                    <Badge dot variant={doctor.isActive ? 'sage' : 'neutral'}>
+                      {doctor.isActive ? 'Active' : 'Inactive'}
+                    </Badge>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </div>
     </div>
   );
 }

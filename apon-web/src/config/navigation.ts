@@ -1,6 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Activity,
   BarChart3,
   Building2,
   CalendarClock,
@@ -14,11 +13,18 @@ import {
 } from 'lucide-react';
 import type { UserRole } from '@/types/auth';
 
+export type NavSection =
+  | 'workspace'
+  | 'patient_operations'
+  | 'clinical_operations'
+  | 'finance'
+  | 'management';
+
 export interface NavItem {
   label: string;
   href: string;
   icon: LucideIcon;
-  section: 'operations' | 'clinical' | 'administration';
+  section: NavSection;
   roles: UserRole[];
 }
 
@@ -27,7 +33,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     label: 'Overview',
     href: '/dashboard',
     icon: LayoutDashboard,
-    section: 'operations',
+    section: 'workspace',
     roles: [
       'SUPER_ADMIN',
       'BRANCH_ADMIN',
@@ -35,47 +41,47 @@ export const NAVIGATION_ITEMS: NavItem[] = [
       'DOCTOR',
       'LAB_TECHNICIAN',
       'PATIENT',
+    ],
+  },
+  {
+    label: 'Patients',
+    href: '/patients',
+    icon: Users,
+    section: 'patient_operations',
+    roles: [
+      'SUPER_ADMIN',
+      'BRANCH_ADMIN',
+      'RECEPTIONIST',
+      'DOCTOR',
+      'LAB_TECHNICIAN',
     ],
   },
   {
     label: 'Appointments',
     href: '/appointments',
     icon: CalendarClock,
-    section: 'operations',
+    section: 'patient_operations',
     roles: ['SUPER_ADMIN', 'BRANCH_ADMIN', 'RECEPTIONIST', 'DOCTOR', 'PATIENT'],
   },
   {
     label: 'Queue',
     href: '/queue',
     icon: ListOrdered,
-    section: 'operations',
-    roles: ['SUPER_ADMIN', 'BRANCH_ADMIN', 'RECEPTIONIST', 'DOCTOR'],
-  },
-  {
-    label: 'Patients',
-    href: '/patients',
-    icon: Users,
-    section: 'clinical',
-    roles: [
-      'SUPER_ADMIN',
-      'BRANCH_ADMIN',
-      'RECEPTIONIST',
-      'DOCTOR',
-      'LAB_TECHNICIAN',
-    ],
+    section: 'patient_operations',
+    roles: ['SUPER_ADMIN', 'BRANCH_ADMIN', 'RECEPTIONIST', 'DOCTOR', 'PATIENT'],
   },
   {
     label: 'Doctors',
     href: '/doctors',
     icon: Stethoscope,
-    section: 'clinical',
-    roles: ['SUPER_ADMIN', 'BRANCH_ADMIN', 'RECEPTIONIST'],
+    section: 'clinical_operations',
+    roles: ['SUPER_ADMIN', 'BRANCH_ADMIN', 'RECEPTIONIST', 'DOCTOR'],
   },
   {
     label: 'Diagnostics',
     href: '/diagnostics',
     icon: FlaskConical,
-    section: 'clinical',
+    section: 'clinical_operations',
     roles: [
       'SUPER_ADMIN',
       'BRANCH_ADMIN',
@@ -85,39 +91,39 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     ],
   },
   {
-    label: 'Billing',
+    label: 'Billing & Payments',
     href: '/billing',
     icon: CreditCard,
-    section: 'administration',
+    section: 'finance',
     roles: ['SUPER_ADMIN', 'BRANCH_ADMIN', 'RECEPTIONIST', 'PATIENT'],
   },
   {
-    label: 'Reports',
+    label: 'Analytics',
     href: '/reports',
     icon: BarChart3,
-    section: 'administration',
+    section: 'management',
     roles: ['SUPER_ADMIN', 'BRANCH_ADMIN', 'DOCTOR'],
   },
   {
-    label: 'Audit Activity',
+    label: 'Audit Logs',
     href: '/audit',
     icon: ShieldCheck,
-    section: 'administration',
+    section: 'management',
     roles: ['SUPER_ADMIN', 'BRANCH_ADMIN'],
   },
   {
-    label: 'Branch Settings',
+    label: 'Settings',
     href: '/settings',
     icon: Building2,
-    section: 'administration',
+    section: 'management',
     roles: ['SUPER_ADMIN', 'BRANCH_ADMIN'],
   },
 ];
 
-export const SECTION_LABELS: Record<NavItem['section'], string> = {
-  operations: 'Operations',
-  clinical: 'Clinical',
-  administration: 'Administration',
+export const SECTION_LABELS: Record<NavSection, string> = {
+  workspace: 'Workspace',
+  patient_operations: 'Patient Operations',
+  clinical_operations: 'Clinical Operations',
+  finance: 'Finance',
+  management: 'Management',
 };
-
-export { Activity };

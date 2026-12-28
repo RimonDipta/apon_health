@@ -1,9 +1,13 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { Bell, Building2, LogOut, Menu } from 'lucide-react';
+import { Bell, Building2, ChevronRight, LogOut, Menu } from 'lucide-react';
+import { useBranchFilter } from '@/components/providers/BranchProvider';
 import { Badge } from '@/components/ui/badge';
+import { NAVIGATION_ITEMS, SECTION_LABELS } from '@/config/navigation';
 import { apiClient } from '@/lib/api-client';
 import { ROLE_LABELS, type UserProfile } from '@/types/auth';
 
@@ -29,8 +33,16 @@ export function Header({
   onLogout,
   isLoggingOut,
 }: HeaderProps) {
+  const pathname = usePathname();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const queryClient = useQueryClient();
+  const { branches, selectedBranchId, setSelectedBranchId, activeBranch } =
+    useBranchFilter();
+
+  const currentNav = NAVIGATION_ITEMS.find(
+    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
+  );
 
   const { data: notifData } = useQuery({
     queryKey: ['notifications'],
@@ -50,42 +62,80 @@ export function Header({
       void queryClient.invalidateQueries({ queryKey: ['notifications'] }),
   });
 
+  const showBranchSelector =
+    user.role === 'SUPER_ADMIN' || branches.length > 1;
+
   return (
-    <header className="relative flex h-14 shrink-0 items-center justify-between border-b border-border-subtle bg-surface px-4 lg:px-6">
-      <div className="flex items-center gap-3">
+    <header className="relative flex h-13 shrink-0 items-center justify-between border-b border-border-subtle bg-surface px-4 print:hidden lg:px-6">
+      <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
           onClick={onOpenSidebar}
           className="rounded-md p-1.5 text-ink-secondary hover:bg-muted hover:text-ink lg:hidden"
           aria-label="Open navigation"
         >
-          <Menu className="h-5 w-5" />
+          <Menu className="h-4.5 w-4.5" />
         </button>
 
-        <div className="flex items-center gap-2 text-xs text-ink-secondary">
-          <Building2 className="h-3.5 w-3.5 text-forest" />
-          <span className="font-medium text-ink">
-            {user.primaryBranch ? user.primaryBranch.name : 'All Branches'}
-          </span>
-          {user.primaryBranch && (
-            <span className="hidden font-mono text-[11px] text-ink-secondary sm:inline">
-              ({user.primaryBranch.code})
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs">
+          <Link
+            href="/dashboard"
+            className="hidden font-medium text-ink-secondary hover:text-ink sm:inline"
+          >
+            APON
+          </Link>
+          {currentNav && (
+            <>
+              <ChevronRight className="hidden h-3.5 w-3.5 text-ink-secondary/60 sm:inline" />
+              <span className="hidden text-ink-secondary md:inline">
+                {SECTION_LABELS[currentNav.section]}
+              </span>
+              <ChevronRight className="hidden h-3.5 w-3.5 text-ink-secondary/60 md:inline" />
+              <span className="font-medium text-ink">{currentNav.label}</span>
+            </>
+          )}
+        </nav>
+      </div>
+
+      <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-1.5 rounded-md border border-border-subtle bg-canvas px-2.5 py-1 text-xs">
+          <Building2 className="h-3.5 w-3.5 shrink-0 text-forest" />
+          {showBranchSelector ? (
+            <select
+              aria-label="Select active branch"
+              value={selectedBranchId}
+              onChange={(e) => setSelectedBranchId(e.target.value)}
+              className="bg-transparent text-xs font-medium text-ink focus:outline-none"
+            >
+              {user.role === 'SUPER_ADMIN' && (
+                <option value="">All Branches</option>
+              )}
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.code} — {b.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="font-medium text-ink">
+              {activeBranch ? activeBranch.code : 'All Branches'}
             </span>
           )}
         </div>
-      </div>
 
-      <div className="flex items-center gap-3">
         <div className="relative">
           <button
             type="button"
-            onClick={() => setNotifOpen((v) => !v)}
-            className="relative rounded-md p-1.5 text-ink-secondary hover:bg-muted hover:text-ink"
+            onClick={() => {
+              setProfileOpen(false);
+              setNotifOpen((v) => !v);
+            }}
+            className="relative rounded-md border border-border-subtle bg-surface p-1.5 text-ink-secondary hover:bg-muted hover:text-ink"
             aria-label="Notifications"
           >
             <Bell className="h-4 w-4" />
             {(notifData?.unreadCount ?? 0) > 0 && (
-              <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-forest" />
+              <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-forest" />
             )}
           </button>
 
@@ -104,11 +154,11 @@ export function Header({
                 </button>
               </div>
               {!notifData || notifData.items.length === 0 ? (
-                <p className="py-3 text-xs text-ink-secondary">
-                  No notifications.
+                <p className="py-4 text-center text-xs text-ink-secondary">
+                  No notifications yet.
                 </p>
               ) : (
-                <ul className="max-h-64 space-y-2 overflow-y-auto">
+                <ul className="max-h-64 space-y-1.5 overflow-y-auto">
                   {notifData.items.slice(0, 8).map((n) => (
                     <li
                       key={n.id}
@@ -128,27 +178,40 @@ export function Header({
           )}
         </div>
 
-        <Badge variant="sage" className="hidden sm:inline-flex">
-          {ROLE_LABELS[user.role]}
-        </Badge>
-
-        <div className="flex items-center gap-2.5 border-l border-border-subtle pl-3">
-          <div className="text-right">
-            <p className="text-xs font-medium text-ink">{user.fullName}</p>
-            <p className="font-mono text-[11px] text-ink-secondary">
-              {user.email}
-            </p>
-          </div>
+        <div className="relative">
           <button
             type="button"
-            onClick={onLogout}
-            disabled={isLoggingOut}
-            title="Sign out"
-            className="rounded-md p-1.5 text-ink-secondary hover:bg-muted hover:text-ink disabled:opacity-50"
-            aria-label="Sign out"
+            onClick={() => {
+              setNotifOpen(false);
+              setProfileOpen((v) => !v);
+            }}
+            className="flex items-center gap-2 rounded-md border border-border-subtle bg-surface px-2.5 py-1 text-xs hover:bg-muted"
           >
-            <LogOut className="h-4 w-4" />
+            <span className="hidden font-medium text-ink sm:inline">
+              {user.fullName}
+            </span>
+            <Badge variant="sage">{ROLE_LABELS[user.role]}</Badge>
           </button>
+
+          {profileOpen && (
+            <div className="absolute right-0 top-10 z-50 w-56 rounded-md border border-border-subtle bg-surface p-2 shadow-sm">
+              <div className="border-b border-border-subtle px-2 py-1.5">
+                <p className="text-xs font-medium text-ink">{user.fullName}</p>
+                <p className="truncate font-mono text-[11px] text-ink-secondary">
+                  {user.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isLoggingOut}
+                onClick={onLogout}
+                className="mt-1 flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-ink-secondary hover:bg-muted hover:text-ink"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>{isLoggingOut ? 'Signing out...' : 'Sign out'}</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </header>

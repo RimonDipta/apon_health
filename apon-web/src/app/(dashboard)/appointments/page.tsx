@@ -2,14 +2,43 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
+import Link from 'next/link';
 import { useState } from 'react';
-import { CalendarPlus } from 'lucide-react';
+import {
+  CalendarClock,
+  CalendarPlus,
+  ChevronLeft,
+  ChevronRight,
+  XCircle,
+} from 'lucide-react';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { useBranchFilter } from '@/components/providers/BranchProvider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
+import { Pagination } from '@/components/ui/pagination';
+import { Select } from '@/components/ui/select';
+import { TableSkeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Tabs } from '@/components/ui/tabs';
+import { useToast } from '@/components/ui/toast';
 import { apiClient } from '@/lib/api-client';
 
 interface AppointmentRecord {
@@ -19,6 +48,7 @@ interface AppointmentRecord {
   endsAt: string;
   status: string;
   requiresAttention: boolean;
+  reason: string | null;
   branch: { id: string; code: string; name: string };
   patient: { id: string; mrn: string; fullName: string };
   doctor: { id: string; specialization: string; user: { fullName: string } };
@@ -31,37 +61,78 @@ interface SlotOption {
   available: boolean;
 }
 
+function shiftDate(dateStr: string, days: number): string {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
 export default function AppointmentsPage() {
   const { user } = useAuth();
+  const { branches, selectedBranchId } = useBranchFilter();
+  const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [showBooking, setShowBooking] = useState(false);
-  const [branchId, setBranchId] = useState(user?.primaryBranch?.id ?? '');
-  const [doctorId, setDoctorId] = useState('');
-  const [patientId, setPatientId] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+
+  const [viewMode, setViewMode] = useState<'list' | 'schedule'>('list');
+  const [filterDate, setFilterDate] = useState('');
+  const [filterDoctorId, setFilterDoctorId] = useState('');
+  const [filterStatus, setFilterStatus] = useState('');
+  const [page, setPage] = useState(1);
+
+  const [bookingOpen, setBookingOpen] = useState(false);
+  const [bookBranchId, setBookBranchId] = useState(
+    selectedBranchId || user?.primaryBranch?.id || '',
+  );
+  const [bookDoctorId, setBookDoctorId] = useState('');
+  const [bookPatientId, setBookPatientId] = useState('');
+  const [bookDate, setBookDate] = useState(new Date().toISOString().slice(0, 10));
   const [selectedSlot, setSelectedSlot] = useState<SlotOption | null>(null);
   const [reason, setReason] = useState('');
   const [bookingError, setBookingError] = useState<string | null>(null);
 
+  const [cancelTarget, setCancelTarget] = useState<AppointmentRecord | null>(
+    null,
+  );
+  const [cancelReason, setCancelReason] = useState('');
+
   const { data: appointmentsData, isLoading } = useQuery({
-    queryKey: ['appointments'],
+    queryKey: [
+      'appointments',
+      selectedBranchId,
+      filterDate,
+      filterDoctorId,
+      filterStatus,
+      page,
+    ],
     queryFn: async () => {
       const response = await apiClient.get<{
         success: boolean;
         data: { items: AppointmentRecord[]; total: number };
-      }>('/appointments');
+      }>('/appointments', {
+        params: {
+          ...(selectedBranchId ? { branchId: selectedBranchId } : {}),
+          ...(filterDate ? { date: filterDate } : {}),
+          ...(filterDoctorId ? { doctorId: filterDoctorId } : {}),
+          ...(filterStatus ? { status: filterStatus } : {}),
+          page,
+          limit: 20,
+        },
+      });
       return response.data.data;
     },
   });
 
   const { data: doctors } = useQuery({
-    queryKey: ['doctors'],
-    enabled: showBooking,
+    queryKey: ['doctors-filter'],
     queryFn: async () => {
       const response = await apiClient.get<{
         success: boolean;
         data: {
-          doctors: Array<{ id: string; user: { fullName: string }; specialization: string }>;
+          doctors: Array<{
+            id: string;
+            user: { fullName: string };
+            specialization: string;
+          }>;
         };
       }>('/doctors');
       return response.data.data.doctors;
@@ -70,7 +141,7 @@ export default function AppointmentsPage() {
 
   const { data: patients } = useQuery({
     queryKey: ['patients', 'selector'],
-    enabled: showBooking,
+    enabled: bookingOpen,
     queryFn: async () => {
       const response = await apiClient.get<{
         success: boolean;
@@ -81,13 +152,15 @@ export default function AppointmentsPage() {
   });
 
   const { data: slots } = useQuery({
-    queryKey: ['doctor-slots', doctorId, branchId, date],
-    enabled: Boolean(showBooking && doctorId && branchId && date),
+    queryKey: ['doctor-slots', bookDoctorId, bookBranchId, bookDate],
+    enabled: Boolean(bookingOpen && bookDoctorId && bookBranchId && bookDate),
     queryFn: async () => {
       const response = await apiClient.get<{
         success: boolean;
         data: { slots: SlotOption[] };
-      }>(`/doctors/${doctorId}/slots`, { params: { branchId, date } });
+      }>(`/doctors/${bookDoctorId}/slots`, {
+        params: { branchId: bookBranchId, date: bookDate },
+      });
       return response.data.data.slots;
     },
   });
@@ -96,9 +169,9 @@ export default function AppointmentsPage() {
     mutationFn: async () => {
       if (!selectedSlot) throw new Error('Select a slot');
       return apiClient.post('/appointments', {
-        branchId,
-        patientId,
-        doctorId,
+        branchId: bookBranchId,
+        patientId: bookPatientId,
+        doctorId: bookDoctorId,
         startsAt: selectedSlot.startsAt,
         endsAt: selectedSlot.endsAt,
         reason: reason || undefined,
@@ -106,9 +179,14 @@ export default function AppointmentsPage() {
     },
     onSuccess: () => {
       setBookingError(null);
-      setShowBooking(false);
+      setBookingOpen(false);
       setSelectedSlot(null);
       setReason('');
+      toast({
+        variant: 'success',
+        title: 'Appointment booked',
+        description: 'Slot reserved and notification dispatched.',
+      });
       void queryClient.invalidateQueries({ queryKey: ['appointments'] });
     },
     onError: (err) => {
@@ -121,60 +199,314 @@ export default function AppointmentsPage() {
     },
   });
 
+  const cancelMutation = useMutation({
+    mutationFn: async () => {
+      if (!cancelTarget) return;
+      return apiClient.post(`/appointments/${cancelTarget.id}/cancel`, {
+        reason: cancelReason,
+      });
+    },
+    onSuccess: () => {
+      setCancelTarget(null);
+      setCancelReason('');
+      toast({ variant: 'info', title: 'Appointment cancelled' });
+      void queryClient.invalidateQueries({ queryKey: ['appointments'] });
+    },
+  });
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-ink">
-            Appointments
-          </h1>
-          <p className="mt-0.5 text-sm text-ink-secondary">
-            Transaction-safe slot scheduling across branches and clinicians.
-          </p>
+    <div className="space-y-5">
+      <PageHeader
+        title="Appointments"
+        description="Transaction-safe scheduling across branches, physicians, and Asia/Dhaka slots."
+        actions={
+          <>
+            <Tabs
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { value: 'list', label: 'List' },
+                { value: 'schedule', label: 'Day View' },
+              ]}
+            />
+            <Button
+              size="sm"
+              onClick={() => {
+                setBookBranchId(
+                  selectedBranchId ||
+                    user?.primaryBranch?.id ||
+                    branches[0]?.id ||
+                    '',
+                );
+                setBookingOpen(true);
+              }}
+            >
+              <CalendarPlus className="h-3.5 w-3.5" />
+              Book Appointment
+            </Button>
+          </>
+        }
+      />
+
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex items-center gap-1">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const base = filterDate || new Date().toISOString().slice(0, 10);
+              setFilterDate(shiftDate(base, -1));
+            }}
+            aria-label="Previous day"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </Button>
+          <Input
+            type="date"
+            aria-label="Filter by date"
+            value={filterDate}
+            onChange={(e) => {
+              setFilterDate(e.target.value);
+              setPage(1);
+            }}
+            className="w-40"
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const base = filterDate || new Date().toISOString().slice(0, 10);
+              setFilterDate(shiftDate(base, 1));
+            }}
+            aria-label="Next day"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </Button>
+          {filterDate && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setFilterDate('')}
+            >
+              Clear date
+            </Button>
+          )}
         </div>
-        <Button size="sm" onClick={() => setShowBooking((v) => !v)}>
-          <CalendarPlus className="h-4 w-4" />
-          {showBooking ? 'Close Booking' : 'Book Appointment'}
-        </Button>
+
+        <div className="w-52">
+          <Select
+            aria-label="Filter by doctor"
+            value={filterDoctorId}
+            onChange={(e) => {
+              setFilterDoctorId(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All Doctors</option>
+            {doctors?.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.user.fullName}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div className="w-44">
+          <Select
+            aria-label="Filter by status"
+            value={filterStatus}
+            onChange={(e) => {
+              setFilterStatus(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All Statuses</option>
+            <option value="CONFIRMED">Confirmed</option>
+            <option value="WAITING">Waiting</option>
+            <option value="IN_CONSULTATION">In Consultation</option>
+            <option value="COMPLETED">Completed</option>
+            <option value="CANCELLED">Cancelled</option>
+            <option value="RESCHEDULED">Rescheduled</option>
+          </Select>
+        </div>
       </div>
 
-      {showBooking && (
-        <Card>
-          <CardHeader>
-            <CardTitle>New Appointment Booking</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {bookingError && (
-              <div className="rounded-md border border-[#F0CACA] bg-[#FDF2F2] px-3 py-2 text-xs text-[#9B2C2C]">
-                {bookingError}
+      <div className="overflow-hidden rounded-md border border-border-subtle bg-surface">
+        {isLoading ? (
+          <TableSkeleton rows={6} />
+        ) : !appointmentsData || appointmentsData.items.length === 0 ? (
+          <EmptyState
+            icon={CalendarClock}
+            title="No appointments found"
+            description="No bookings match the current branch, date, or status filters."
+          />
+        ) : viewMode === 'list' ? (
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Appointment No</TableHead>
+                  <TableHead>Patient</TableHead>
+                  <TableHead>Doctor</TableHead>
+                  <TableHead>Branch</TableHead>
+                  <TableHead>Schedule</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {appointmentsData.items.map((apt) => (
+                  <TableRow key={apt.id}>
+                    <TableCell className="font-mono text-xs font-medium text-ink">
+                      {apt.appointmentNo}
+                    </TableCell>
+                    <TableCell>
+                      <Link
+                        href={`/patients/${apt.patient.id}`}
+                        className="font-medium text-ink hover:text-forest hover:underline"
+                      >
+                        {apt.patient.fullName}
+                      </Link>
+                      <p className="font-mono text-[11px] text-ink-secondary">
+                        {apt.patient.mrn}
+                      </p>
+                    </TableCell>
+                    <TableCell className="text-ink-secondary">
+                      {apt.doctor.user.fullName}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-ink-secondary">
+                      {apt.branch.code}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-ink-secondary">
+                      {new Date(apt.startsAt)
+                        .toISOString()
+                        .slice(0, 16)
+                        .replace('T', ' ')}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        dot
+                        variant={
+                          apt.requiresAttention
+                            ? 'warning'
+                            : apt.status === 'CONFIRMED' ||
+                                apt.status === 'COMPLETED'
+                              ? 'sage'
+                              : apt.status === 'CANCELLED' ||
+                                  apt.status === 'NO_SHOW'
+                                ? 'danger'
+                                : 'neutral'
+                        }
+                      >
+                        {apt.requiresAttention
+                          ? `${apt.status} · Attention`
+                          : apt.status}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {['REQUESTED', 'SCHEDULED', 'CONFIRMED'].includes(
+                        apt.status,
+                      ) && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setCancelTarget(apt)}
+                        >
+                          <XCircle className="h-3.5 w-3.5 text-[#9B2C2C]" />
+                          Cancel
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <Pagination
+              page={page}
+              limit={20}
+              total={appointmentsData.total}
+              onPageChange={setPage}
+            />
+          </>
+        ) : (
+          <div className="divide-y divide-border-subtle">
+            {appointmentsData.items.map((apt) => (
+              <div
+                key={apt.id}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs hover:bg-canvas"
+              >
+                <div className="flex items-center gap-4">
+                  <span className="w-28 font-mono font-semibold text-forest">
+                    {new Date(apt.startsAt).toISOString().slice(11, 16)} –{' '}
+                    {new Date(apt.endsAt).toISOString().slice(11, 16)}
+                  </span>
+                  <div>
+                    <p className="font-medium text-ink">
+                      {apt.patient.fullName}{' '}
+                      <span className="font-mono text-[11px] text-ink-secondary">
+                        ({apt.patient.mrn})
+                      </span>
+                    </p>
+                    <p className="text-ink-secondary">
+                      {apt.doctor.user.fullName} · {apt.branch.code}
+                    </p>
+                  </div>
+                </div>
+                <Badge dot variant={apt.status === 'CONFIRMED' ? 'sage' : 'neutral'}>
+                  {apt.status}
+                </Badge>
               </div>
-            )}
+            ))}
+          </div>
+        )}
+      </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Dialog open={bookingOpen} onOpenChange={setBookingOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Book Appointment</DialogTitle>
+            <DialogDescription>
+              Slots are validated server-side against schedules, breaks, and
+              PostgreSQL overlap constraints.
+            </DialogDescription>
+          </DialogHeader>
+          {bookingError && (
+            <div className="mb-3 rounded-md border border-[#F0CACA] bg-[#FDF2F2] px-3 py-2 text-xs text-[#9B2C2C]">
+              {bookingError}
+            </div>
+          )}
+          <div className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label htmlFor="apt-branch">Branch</Label>
-                <select
+                <Select
                   id="apt-branch"
-                  value={branchId}
-                  onChange={(e) => setBranchId(e.target.value)}
-                  className="flex h-9 w-full rounded-md border border-border-subtle bg-surface px-3 text-sm text-ink"
+                  value={bookBranchId}
+                  onChange={(e) => setBookBranchId(e.target.value)}
                 >
                   <option value="">Select branch</option>
-                  {user?.allowedBranches.map((b) => (
+                  {branches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
-
+              <div className="space-y-1">
+                <Label htmlFor="apt-date">Date (Asia/Dhaka)</Label>
+                <Input
+                  id="apt-date"
+                  type="date"
+                  value={bookDate}
+                  onChange={(e) => setBookDate(e.target.value)}
+                />
+              </div>
               <div className="space-y-1">
                 <Label htmlFor="apt-patient">Patient</Label>
-                <select
+                <Select
                   id="apt-patient"
-                  value={patientId}
-                  onChange={(e) => setPatientId(e.target.value)}
-                  className="flex h-9 w-full rounded-md border border-border-subtle bg-surface px-3 text-sm text-ink"
+                  value={bookPatientId}
+                  onChange={(e) => setBookPatientId(e.target.value)}
                 >
                   <option value="">Select patient</option>
                   {patients?.map((p) => (
@@ -182,16 +514,14 @@ export default function AppointmentsPage() {
                       {p.mrn} — {p.fullName}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
-
               <div className="space-y-1">
                 <Label htmlFor="apt-doctor">Doctor</Label>
-                <select
+                <Select
                   id="apt-doctor"
-                  value={doctorId}
-                  onChange={(e) => setDoctorId(e.target.value)}
-                  className="flex h-9 w-full rounded-md border border-border-subtle bg-surface px-3 text-sm text-ink"
+                  value={bookDoctorId}
+                  onChange={(e) => setBookDoctorId(e.target.value)}
                 >
                   <option value="">Select doctor</option>
                   {doctors?.map((d) => (
@@ -199,29 +529,19 @@ export default function AppointmentsPage() {
                       {d.user.fullName} ({d.specialization})
                     </option>
                   ))}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <Label htmlFor="apt-date">Date (Asia/Dhaka)</Label>
-                <Input
-                  id="apt-date"
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                />
+                </Select>
               </div>
             </div>
 
             {slots && (
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <Label>Available Slots</Label>
                 {slots.length === 0 ? (
                   <p className="text-xs text-ink-secondary">
                     No active schedule slots on this date.
                   </p>
                 ) : (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
                     {slots.map((slot) => (
                       <button
                         key={slot.startsAt}
@@ -232,7 +552,7 @@ export default function AppointmentsPage() {
                           !slot.available
                             ? 'cursor-not-allowed border-border-subtle bg-muted text-ink-secondary/50 line-through'
                             : selectedSlot?.startsAt === slot.startsAt
-                              ? 'border-forest bg-sage text-forest font-medium'
+                              ? 'border-forest bg-sage font-medium text-forest'
                               : 'border-border-subtle bg-surface text-ink hover:border-forest/50'
                         }`}
                       >
@@ -244,101 +564,71 @@ export default function AppointmentsPage() {
               </div>
             )}
 
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div className="w-full max-w-md space-y-1">
-                <Label htmlFor="apt-reason">Reason (Optional)</Label>
-                <Input
-                  id="apt-reason"
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="Consultation reason"
-                />
-              </div>
+            <div className="space-y-1">
+              <Label htmlFor="apt-reason">Reason (Optional)</Label>
+              <Input
+                id="apt-reason"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Consultation reason"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={() => setBookingOpen(false)}>
+                Close
+              </Button>
               <Button
-                size="sm"
-                disabled={!selectedSlot || !patientId || bookMutation.isPending}
+                disabled={
+                  !selectedSlot || !bookPatientId || bookMutation.isPending
+                }
                 onClick={() => void bookMutation.mutateAsync()}
               >
                 {bookMutation.isPending ? 'Booking...' : 'Confirm Booking'}
               </Button>
             </div>
-          </CardContent>
-        </Card>
-      )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            Appointment Directory{' '}
-            {appointmentsData ? `(${appointmentsData.total})` : ''}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          {isLoading ? (
-            <p className="p-5 text-xs text-ink-secondary">
-              Loading appointments...
-            </p>
-          ) : !appointmentsData || appointmentsData.items.length === 0 ? (
-            <p className="p-5 text-xs text-ink-secondary">
-              No appointments found.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-border-subtle bg-muted/50 text-xs font-medium text-ink-secondary">
-                    <th className="px-5 py-2.5">Appointment No</th>
-                    <th className="px-5 py-2.5">Patient</th>
-                    <th className="px-5 py-2.5">Doctor</th>
-                    <th className="px-5 py-2.5">Branch</th>
-                    <th className="px-5 py-2.5">Time (UTC)</th>
-                    <th className="px-5 py-2.5">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle">
-                  {appointmentsData.items.map((apt) => (
-                    <tr key={apt.id} className="hover:bg-muted/30">
-                      <td className="px-5 py-3 font-mono text-xs font-medium text-ink">
-                        {apt.appointmentNo}
-                      </td>
-                      <td className="px-5 py-3 text-xs text-ink">
-                        {apt.patient.fullName}{' '}
-                        <span className="font-mono text-[11px] text-ink-secondary">
-                          ({apt.patient.mrn})
-                        </span>
-                      </td>
-                      <td className="px-5 py-3 text-xs text-ink-secondary">
-                        {apt.doctor.user.fullName}
-                      </td>
-                      <td className="px-5 py-3 font-mono text-xs text-ink-secondary">
-                        {apt.branch.code}
-                      </td>
-                      <td className="px-5 py-3 font-mono text-xs text-ink-secondary">
-                        {new Date(apt.startsAt).toISOString().slice(0, 16).replace('T', ' ')}
-                      </td>
-                      <td className="px-5 py-3">
-                        <Badge
-                          variant={
-                            apt.requiresAttention
-                              ? 'warning'
-                              : apt.status === 'CONFIRMED'
-                                ? 'sage'
-                                : 'neutral'
-                          }
-                        >
-                          {apt.requiresAttention
-                            ? `${apt.status} · Attention`
-                            : apt.status}
-                        </Badge>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+      <Dialog
+        open={Boolean(cancelTarget)}
+        onOpenChange={(open) => !open && setCancelTarget(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Cancel Appointment</DialogTitle>
+            <DialogDescription>
+              Cancel {cancelTarget?.appointmentNo} for{' '}
+              {cancelTarget?.patient.fullName}. This preserves history and
+              notifies the patient.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="cancel-reason">Cancellation Reason</Label>
+              <Input
+                id="cancel-reason"
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="Patient requested cancellation"
+              />
             </div>
-          )}
-        </CardContent>
-      </Card>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setCancelTarget(null)}>
+                Keep Appointment
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={cancelReason.trim().length < 3 || cancelMutation.isPending}
+                onClick={() => void cancelMutation.mutateAsync()}
+              >
+                Confirm Cancellation
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
