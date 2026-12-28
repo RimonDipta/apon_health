@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { disconnectDatabase } from './config/database.js';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
+import { ensureHospitalDemoData } from './config/seedHospitalDemo.js';
 import {
   closeSocketServer,
   initializeSocketServer,
@@ -54,4 +55,9 @@ server.listen(env.PORT, () => {
     { port: env.PORT, environment: env.NODE_ENV },
     `${env.APP_NAME} listening on port ${env.PORT}`,
   );
+  if (env.NODE_ENV !== 'test') {
+    void ensureHospitalDemoData().catch((error: unknown) => {
+      logger.error({ error }, 'Failed to bootstrap hospital demo data');
+    });
+  }
 });

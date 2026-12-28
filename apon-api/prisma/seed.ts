@@ -11,6 +11,7 @@ import {
   UserRole,
 } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import { ensureHospitalDemoData } from '../src/config/seedHospitalDemo.js';
 
 const prisma = new PrismaClient();
 
@@ -463,6 +464,7 @@ async function main(): Promise<void> {
       },
     });
   }
+  await ensureHospitalDemoData();
 }
 
 main()

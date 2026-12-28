@@ -698,7 +698,7 @@ export default function DashboardOverviewPage() {
                     <Badge
                       dot
                       variant={
-                        q.status === 'SERVING' || q.status === 'CALLED'
+                        q.status === 'IN_PROGRESS' || q.status === 'CALLED'
                           ? 'sage'
                           : q.status === 'WAITING'
                             ? 'warning'
